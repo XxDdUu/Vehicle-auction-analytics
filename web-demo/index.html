@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <meta name="description" content="Dashboard minh họa Data Warehouse và OLAP cho phân tích đấu giá xe.">
+  <title>Vehicle Auction Analytics</title>
+  <script>
+    try {
+      if (localStorage.getItem("vehicle-analytics-theme") === "dark") {
+        document.documentElement.dataset.theme = "dark";
+        document.querySelector('meta[name="theme-color"]').content = "#111827";
+      }
+    } catch {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#overview" aria-label="Vehicle Auction Analytics">
+        <span class="brand-mark"><i data-lucide="car-front"></i></span>
+        <span class="brand-copy"><strong>Vehicle Auction</strong><small>ANALYTICS</small></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <button class="nav-link active" data-page="overview"><i data-lucide="layout-dashboard"></i><span>Tổng quan</span></button>
+        <button class="nav-link" data-page="warehouse"><i data-lucide="database"></i><span>Data Warehouse</span></button>
+        <button class="nav-link" data-page="pipeline"><i data-lucide="workflow"></i><span>ETL Pipeline</span></button>
+        <button class="nav-link" data-page="olap"><i data-lucide="chart-no-axes-combined"></i><span>OLAP Explorer</span><span class="nav-badge">5</span></button>
+        <button class="nav-link" data-page="insights"><i data-lucide="lightbulb"></i><span>Market Insights</span></button>
+        <button class="nav-link" data-page="explorer"><i data-lucide="table-2"></i><span>Data Explorer</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="spark-card">
+          <div class="spark-title"><span class="status-dot"></span> DATA PROCESSING</div>
+          <strong>Apache Spark</strong>
+          <p>Được sử dụng trong pipeline ETL phía backend.</p>
+          <span class="spark-note">Demo web chưa kết nối backend</span>
+        </div>
+        <div class="sidebar-user">
+          <div class="avatar">VA</div>
+          <div><strong>Analytics Demo</strong><small>Presentation workspace</small></div>
+          <i data-lucide="more-horizontal"></i>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-shell">
+      <header class="topbar">
+        <button class="icon-button mobile-menu" id="menuToggle" aria-label="Mở điều hướng"><i data-lucide="menu"></i></button>
+        <div class="breadcrumbs"><span>Workspace</span><i data-lucide="chevron-right"></i><strong id="breadcrumbCurrent">Tổng quan</strong></div>
+        <div class="topbar-actions">
+          <span class="demo-pill"><span></span> DEMO DATA <em>· Dữ liệu minh họa</em></span>
+          <button class="icon-button theme-toggle" id="themeToggle" aria-label="Bật giao diện tối" aria-pressed="false" title="Bật giao diện tối">
+            <i data-lucide="moon" class="theme-icon-light"></i>
+            <i data-lucide="sun" class="theme-icon-dark"></i>
+          </button>
+          <button class="icon-button" id="helpButton" aria-label="Thông tin về demo" title="Thông tin về demo"><i data-lucide="circle-help"></i></button>
+        </div>
+      </header>
+
+      <div class="content">
+        <div class="demo-notice"><i data-lucide="info"></i><span><strong>Chế độ trình diễn.</strong> Số liệu được tạo nhất quán trong trình duyệt, không phải kết quả thực tế từ <code>sell_car1.csv</code>. Spark chưa được gọi từ website.</span></div>
+
+        <section class="page active" id="page-overview" data-title="Tổng quan">
+          <div class="page-heading">
+            <div><div class="eyebrow">BUSINESS PERFORMANCE</div><h1>Tổng quan kinh doanh</h1><p>Theo dõi hiệu suất giao dịch và xu hướng đấu giá xe.</p></div>
+            <div class="heading-controls">
+              <label class="compact-control"><i data-lucide="calendar-days"></i><select id="overviewPeriod" aria-label="Khoảng thời gian"><option value="all">Toàn thời gian</option><option value="2014">Năm 2014</option><option value="2015">Năm 2015</option><option value="2016">Năm 2016</option></select></label>
+              <label class="compact-control"><i data-lucide="car"></i><select id="overviewMake" aria-label="Lọc hãng xe"><option value="">Tất cả hãng xe</option></select></label>
+            </div>
+          </div>
+          <div class="metric-grid">
+            <article class="metric-card"><div class="metric-top"><span>Tổng giao dịch</span><span class="metric-icon blue"><i data-lucide="receipt-text"></i></span></div><strong id="metricTransactions">—</strong><small>Giao dịch trong phạm vi lọc</small></article>
+            <article class="metric-card"><div class="metric-top"><span>Tổng giá trị giao dịch</span><span class="metric-icon violet"><i data-lucide="wallet"></i></span></div><strong id="metricValue">—</strong><small>SUM(sellingprice) · không phải lợi nhuận</small></article>
+            <article class="metric-card"><div class="metric-top"><span>Giá bán trung bình</span><span class="metric-icon teal"><i data-lucide="badge-dollar-sign"></i></span></div><strong id="metricAverage">—</strong><small>AVG(sellingprice)</small></article>
+            <article class="metric-card"><div class="metric-top"><span>MMR trung bình</span><span class="metric-icon amber"><i data-lucide="scan-search"></i></span></div><strong id="metricMMR">—</strong><small>Giá thị trường tham khảo</small></article>
+            <article class="metric-card"><div class="metric-top"><span>Bán cao hơn MMR</span><span class="metric-icon green"><i data-lucide="trending-up"></i></span></div><strong id="metricAboveMMR">—</strong><small id="metricAboveCount">So sánh sellingprice với MMR</small></article>
+          </div>
+          <div class="chart-grid overview-charts">
+            <article class="panel chart-panel wide"><div class="panel-heading"><div><h2>Giá trị giao dịch theo thời gian</h2><p>Tổng sellingprice theo tháng</p></div><span class="chart-unit">USD</span></div><div class="chart-wrap"><canvas id="overviewTrend"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Top 10 hãng xe</h2><p>Theo tổng giá trị giao dịch</p></div><i data-lucide="ellipsis"></i></div><div class="chart-wrap medium"><canvas id="overviewMakes"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Cơ cấu kiểu dáng</h2><p>Phân bổ số giao dịch</p></div><i data-lucide="ellipsis"></i></div><div class="chart-wrap medium"><canvas id="overviewBody"></canvas></div></article>
+          </div>
+          <article class="panel table-panel">
+            <div class="panel-heading"><div><h2>Giao dịch gần đây</h2><p>Các bản ghi mới nhất trong dữ liệu minh họa</p></div><button class="text-button" data-go="explorer">Khám phá dữ liệu <i data-lucide="arrow-up-right"></i></button></div>
+            <div class="table-scroll"><table><thead><tr><th>Ngày bán</th><th>Xe</th><th>Kiểu dáng</th><th>Bang</th><th>MMR</th><th>Giá bán</th><th>So với MMR</th></tr></thead><tbody id="recentRows"></tbody></table></div>
+          </article>
+          <p class="footnote"><i data-lucide="info"></i> Tổng giá trị giao dịch là tổng <code>sellingprice</code>, không đồng nhất với lợi nhuận. MMR là giá thị trường tham khảo.</p>
+        </section>
+
+        <section class="page" id="page-warehouse" data-title="Data Warehouse">
+          <div class="page-heading"><div><div class="eyebrow">GOLD LAYER</div><h1>Data Warehouse</h1><p>Mô hình Star Schema cho phân tích giao dịch đa chiều.</p></div><span class="schema-tag"><i data-lucide="network"></i> STAR SCHEMA · 1 FACT + 4 DIMENSIONS</span></div>
+          <div class="schema-layout">
+            <div class="schema-canvas" id="schemaCanvas">
+              <svg class="schema-lines" id="schemaLines" aria-hidden="true"></svg>
+              <div class="schema-grid">
+                <article class="schema-card dim-date" data-table="Dim_Date" tabindex="0"><div class="schema-card-title"><span class="table-icon date-icon"><i data-lucide="calendar-days"></i></span><div><strong>Dim_Date</strong><small>DATE DIMENSION</small></div><span class="relation-label">1</span></div><div class="column-list"><span><b>PK</b> date_key</span><span>sale_date</span><span>day</span><span>month</span><span>month_name</span><span>quarter</span><span>year</span></div></article>
+                <article class="schema-card dim-vehicle" data-table="Dim_Vehicle" tabindex="0"><div class="schema-card-title"><span class="table-icon vehicle-icon"><i data-lucide="car-front"></i></span><div><strong>Dim_Vehicle</strong><small>VEHICLE DIMENSION</small></div><span class="relation-label">1</span></div><div class="column-list"><span><b>PK</b> vehicle_key</span><span>make</span><span>model</span><span>trim</span><span>body</span><span>transmission</span><span>manufacture_year</span><span>color</span><span>interior</span></div></article>
+                <article class="schema-card fact-card" data-table="Fact_Sales" tabindex="0"><div class="schema-card-title"><span class="table-icon fact-icon"><i data-lucide="table-properties"></i></span><div><strong>Fact_Sales</strong><small>TRANSACTION FACT</small></div></div><div class="column-list"><span><b>PK</b> sales_key</span><span>source_id</span><span><b class="fk">FK</b> date_key</span><span><b class="fk">FK</b> vehicle_key</span><span><b class="fk">FK</b> seller_key</span><span><b class="fk">FK</b> location_key</span><span>condition · odometer</span><span>mmr · selling_price</span><span>price_difference</span><span>price_difference_pct</span><span>sales_count</span></div></article>
+                <article class="schema-card dim-seller" data-table="Dim_Seller" tabindex="0"><div class="schema-card-title"><span class="table-icon seller-icon"><i data-lucide="store"></i></span><div><strong>Dim_Seller</strong><small>SELLER DIMENSION</small></div><span class="relation-label">1</span></div><div class="column-list"><span><b>PK</b> seller_key</span><span>seller_name</span></div></article>
+                <article class="schema-card dim-location" data-table="Dim_Location" tabindex="0"><div class="schema-card-title"><span class="table-icon location-icon"><i data-lucide="map-pin"></i></span><div><strong>Dim_Location</strong><small>LOCATION DIMENSION</small></div><span class="relation-label">1</span></div><div class="column-list"><span><b>PK</b> location_key</span><span>state</span><span>location</span><span>country</span></div></article>
+              </div>
+              <div class="schema-legend"><span><b>PK</b> Primary Key</span><span><b class="fk">FK</b> Foreign Key</span><span><i></i> Quan hệ 1 : N</span></div>
+            </div>
+            <aside class="panel schema-details" id="schemaDetails"><span class="detail-kicker">TABLE DETAILS</span><div id="schemaDetailContent"></div></aside>
+          </div>
+          <div class="measure-grid">
+            <article class="panel measure-card"><span class="metric-icon blue"><i data-lucide="circle-dollar-sign"></i></span><h3>selling_price</h3><p>Giá bán thực tế trong phiên đấu giá. SUM là tổng giá trị giao dịch, <strong>không phải lợi nhuận</strong>.</p></article>
+            <article class="panel measure-card"><span class="metric-icon amber"><i data-lucide="scan-search"></i></span><h3>mmr</h3><p>Manheim Market Report — giá tham khảo thị trường để làm mốc so sánh.</p></article>
+            <article class="panel measure-card"><span class="metric-icon teal"><i data-lucide="between-horizontal-start"></i></span><h3>price_difference</h3><p><code>selling_price - mmr</code>. Độ lệch giá bán so với tham chiếu MMR.</p></article>
+            <article class="panel measure-card"><span class="metric-icon violet"><i data-lucide="hash"></i></span><h3>sales_count</h3><p>Giá trị 1 trên mỗi giao dịch; SUM(sales_count) đếm số giao dịch.</p></article>
+          </div>
+        </section>
+
+        <section class="page" id="page-pipeline" data-title="ETL Pipeline">
+          <div class="page-heading"><div><div class="eyebrow">DATA ENGINEERING</div><h1>ETL Pipeline</h1><p>Luồng xử lý dữ liệu đấu giá từ nguồn thô tới phân tích.</p></div><span class="simulation-tag"><i data-lucide="monitor-play"></i> MINH HỌA TĨNH · KHÔNG THỰC THI SPARK</span></div>
+          <div class="pipeline-source"><span class="source-icon"><i data-lucide="file-spreadsheet"></i></span><div><strong>sell_car1.csv</strong><small>Nguồn CSV · ví dụ cấu trúc đầu vào</small></div><span class="source-type">SOURCE</span></div>
+          <div class="pipeline-flow" id="pipelineFlow">
+            <button class="pipeline-stage active" data-stage="bronze"><span class="stage-icon bronze"><i data-lucide="layers-3"></i></span><strong>Bronze Layer</strong><small>Dữ liệu thô · landing</small><span class="stage-arrow"><i data-lucide="arrow-down"></i></span></button>
+            <button class="pipeline-stage" data-stage="silver"><span class="stage-icon silver"><i data-lucide="sparkles"></i></span><strong>Silver Layer</strong><small>Làm sạch · chuẩn hóa</small><span class="stage-arrow"><i data-lucide="arrow-down"></i></span></button>
+            <button class="pipeline-stage" data-stage="gold"><span class="stage-icon gold"><i data-lucide="database"></i></span><strong>Gold Layer</strong><small>Star Schema · Parquet</small><span class="stage-arrow"><i data-lucide="arrow-down"></i></span></button>
+            <button class="pipeline-stage" data-stage="olap"><span class="stage-icon olap"><i data-lucide="chart-no-axes-combined"></i></span><strong>OLAP Analytics</strong><small>Truy vấn · insight</small></button>
+          </div>
+          <article class="panel pipeline-details" id="pipelineDetails"></article>
+          <div class="technology-strip"><div class="tech-badge spark-badge">✦ <strong>Apache Spark / PySpark</strong></div><p>Spark thực hiện ingest, biến đổi dữ liệu phân tán, tạo dimension/fact và các truy vấn OLAP ở pipeline backend của repository. Website này chỉ minh họa kiến trúc, không khởi chạy job Spark.</p></div>
+        </section>
+
+        <section class="page" id="page-olap" data-title="OLAP Explorer">
+          <div class="page-heading"><div><div class="eyebrow">INTERACTIVE ANALYTICS</div><h1>OLAP Explorer</h1><p>Khám phá cùng một tập dữ liệu bằng năm thao tác phân tích.</p></div><span class="demo-pill"><span></span> KẾT QUẢ TÍNH TRÊN DEMO</span></div>
+          <div class="olap-tabs" role="tablist" aria-label="Thao tác OLAP">
+            <button class="olap-tab active" role="tab" data-olap="rollup">Roll-up</button><button class="olap-tab" role="tab" data-olap="drilldown">Drill-down</button><button class="olap-tab" role="tab" data-olap="slice">Slice</button><button class="olap-tab" role="tab" data-olap="dice">Dice</button><button class="olap-tab" role="tab" data-olap="pivot">Pivot</button>
+          </div>
+          <article class="panel olap-workspace">
+            <div class="olap-toolbar" id="olapControls"></div>
+            <div class="olap-explanation" id="olapExplanation"></div>
+            <div class="olap-result-summary" id="olapSummary"></div>
+            <div class="chart-wrap olap-chart-wrap"><canvas id="olapChart"></canvas><div class="empty-state hidden" id="olapEmpty"><i data-lucide="chart-no-axes-column-increasing"></i><strong>Không có dữ liệu phù hợp</strong><span>Thay đổi bộ lọc để xem kết quả.</span></div></div>
+            <div class="table-scroll olap-table-wrap"><table><thead id="olapHead"></thead><tbody id="olapBody"></tbody></table></div>
+          </article>
+          <p class="footnote"><i data-lucide="info"></i> Mỗi thao tác được tính lại trên các bản ghi demo; kết quả không phải output của Spark backend.</p>
+        </section>
+
+        <section class="page" id="page-insights" data-title="Market Insights">
+          <div class="page-heading"><div><div class="eyebrow">MARKET PREFERENCES</div><h1>Market Insights</h1><p>Thị hiếu xe, hành vi giá và độ lệch so với MMR.</p></div><label class="compact-control"><i data-lucide="filter"></i><select id="insightMake"><option value="">Tất cả hãng xe</option></select></label></div>
+          <div class="insights-grid">
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Top 10 hãng xe</h2><p>Tổng giá trị giao dịch · USD</p></div><button class="info-button" title="Xếp hạng hãng theo tổng sellingprice. Đây không phải lợi nhuận."><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightTopMakes"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Top 10 dòng xe</h2><p>Số giao dịch</p></div><button class="info-button" title="Các mẫu xe xuất hiện nhiều nhất trong tập demo."><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightModels"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Giá bán trung bình theo hãng</h2><p>USD / giao dịch</p></div><button class="info-button" title="Giá bán bình quân không điều chỉnh theo loại xe hoặc tình trạng."><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightAvgMake"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Phân bố kiểu dáng</h2><p>Tỷ trọng số giao dịch</p></div><button class="info-button" title="Cơ cấu giao dịch theo loại body style."><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightBody"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Màu ngoại thất phổ biến</h2><p>Số giao dịch</p></div><button class="info-button" title="Tần suất màu xe trong dữ liệu minh họa."><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightColors"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Giá bán theo tình trạng</h2><p>USD · nhóm condition</p></div><button class="info-button" title="So sánh AVG(sellingprice) theo các nhóm điểm condition."><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightCondition"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Odometer và giá bán</h2><p>Mỗi điểm là một giao dịch</p></div><button class="info-button" title="Tương quan trực quan; không hàm ý quan hệ nhân quả."><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightOdometer"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Selling price và MMR</h2><p>So sánh giá giao dịch với giá tham khảo</p></div><button class="info-button" title="Các điểm trên đường chéo bán đúng MMR; phía trên là cao hơn, phía dưới là thấp hơn."><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightMMRScatter"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Kết quả so với MMR</h2><p>Tỷ lệ giao dịch</p></div><button class="info-button" title="Chia giao dịch thành cao hơn, bằng hoặc thấp hơn MMR."><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightMMRShare"></canvas></div></article>
+          </div>
+        </section>
+
+        <section class="page" id="page-explorer" data-title="Data Explorer">
+          <div class="page-heading"><div><div class="eyebrow">SOURCE DATA</div><h1>Data Explorer</h1><p>Schema nguồn và bản ghi mẫu có thể tìm kiếm, lọc và phân trang.</p></div><span class="source-tag"><i data-lucide="file-spreadsheet"></i> sell_car1.csv · schema tham chiếu</span></div>
+          <div class="explorer-stats"><article class="metric-card compact-metric"><small>BẢN GHI DEMO</small><strong id="explorerCount">—</strong></article><article class="metric-card compact-metric"><small>SỐ CỘT NGUỒN</small><strong>19</strong></article><article class="metric-card compact-metric"><small>GIÁ TRỊ NULL TRONG DEMO</small><strong id="explorerNulls">—</strong></article><article class="metric-card compact-metric"><small>NGUỒN THỰC TẾ</small><strong>Chưa kết nối</strong></article></div>
+          <article class="panel table-panel schema-source-panel"><div class="panel-heading"><div><h2>Source schema</h2><p>Kiểu dữ liệu dự kiến dựa trên nội dung cột nguồn.</p></div><label class="search-control"><i data-lucide="search"></i><input id="schemaSearch" type="search" placeholder="Tìm tên cột hoặc mô tả"></label></div><div class="table-scroll"><table><thead><tr><th>Cột nguồn</th><th>Kiểu dữ liệu dự kiến</th><th>Mô tả</th><th>Null trong demo</th></tr></thead><tbody id="schemaRows"></tbody></table></div></article>
+          <article class="panel table-panel records-panel"><div class="panel-heading"><div><h2>Bản ghi minh họa</h2><p id="recordsMeta">Tìm kiếm và lọc trên tập demo dùng chung.</p></div><div class="explorer-filters"><label class="search-control"><i data-lucide="search"></i><input id="dataSearch" type="search" placeholder="Tìm kiếm mọi cột"></label><label class="compact-control"><i data-lucide="car"></i><select id="dataMakeFilter"><option value="">Tất cả hãng xe</option></select></label><button class="icon-button reset-explorer" id="resetExplorer" title="Xóa bộ lọc"><i data-lucide="rotate-ccw"></i></button></div></div><div class="table-scroll"><table><thead id="dataHead"></thead><tbody id="dataRows"></tbody></table></div><div class="pagination"><span id="pageInfo">—</span><div><button id="previousPage" class="page-button" aria-label="Trang trước"><i data-lucide="chevron-left"></i></button><button id="nextPage" class="page-button" aria-label="Trang sau"><i data-lucide="chevron-right"></i></button></div></div></article>
+        </section>
+      </div>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="js/demo-data.js"></script>
+  <script src="js/olap.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/star-schema.js"></script>
+  <script src="js/etl-pipeline.js"></script>
+  <script src="js/market-insights.js"></script>
+  <script src="js/olap-explorer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

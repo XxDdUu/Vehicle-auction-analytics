@@ -1,0 +1,56 @@
+erDiagram
+    direction LR
+    Dim_Date ||--o{ Fact_Sales : "1:N (date_key)"
+    Dim_Vehicle ||--o{ Fact_Sales : "1:N (vehicle_key)"
+    Fact_Sales }o--|| Dim_Seller : "1:N (seller_key)"
+    Fact_Sales }o--|| Dim_Location : "1:N (location_key)"
+
+    Fact_Sales {
+        bigint sales_key PK "Surrogate Key"
+        bigint source_id "Source Record ID"
+        int date_key FK "Foreign Key -> Dim_Date"
+        int vehicle_key FK "Foreign Key -> Dim_Vehicle"
+        int seller_key FK "Foreign Key -> Dim_Seller"
+        int location_key FK "Foreign Key -> Dim_Location"
+        double condition "Vehicle Condition Score (1.0-49.0)"
+        double odometer "Odometer Reading"
+        double mmr "Manheim Market Report (USD)"
+        double selling_price "Actual Selling Price (USD)"
+        double price_difference "selling_price - mmr (USD)"
+        double price_difference_pct "((selling_price - mmr) / mmr) * 100"
+        int sales_count "Transaction Count (=1)"
+    }
+
+    Dim_Date {
+        int date_key PK "Surrogate Key (YYYYMMDD)"
+        date sale_date "Sale Date"
+        int day "Day of Month (1-31)"
+        int month "Month (1-12)"
+        string month_name "Full Month Name"
+        int quarter "Quarter (1-4)"
+        int year "Calendar Year"
+    }
+
+    Dim_Vehicle {
+        int vehicle_key PK "Surrogate Key"
+        string make "Make / Brand"
+        string model "Model Name"
+        string trim "Trim / Edition"
+        string body "Body Style"
+        string transmission "Transmission Type"
+        int manufacture_year "Manufacture Year"
+        string color "Exterior Color"
+        string interior "Interior Color"
+    }
+
+    Dim_Seller {
+        int seller_key PK "Surrogate Key"
+        string seller_name "Seller / Consignor Name"
+    }
+
+    Dim_Location {
+        int location_key PK "Surrogate Key"
+        string state "State / Province"
+        string location "Facility Location / City"
+        string country "Country"
+    }
