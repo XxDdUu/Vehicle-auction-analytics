@@ -60,3 +60,35 @@ Project sử dụng 6 dạng biểu đồ chính (trên bộ ảnh tĩnh Matplot
 | **Doughnut / Pie** *(Tròn / Vành khuyên)* | `Q16` Tỷ lệ so với MMR, `Doanh số theo hộp số`, `Cơ cấu kiểu dáng` | Nhìn tức thì **tỷ trọng %** của từng phần trong tổng thể 100%; tối ưu khi chỉ có 2–5 nhóm (`Cao hơn / Bằng / Thấp hơn MMR`, `Automatic / Manual`). | Khó phân biệt khi các lát có tỷ lệ xấp xỉ nhau hoặc có quá nhiều nhóm nhỏ. |
 | **Scatter** *(Phân tán)* | `Odometer và giá bán`, `Selling price và MMR` (`web-demo/`) | Quan sát **mối tương quan ở mức từng giao dịch đơn lẻ** và phát hiện nhanh các điểm ngoại lai (outliers) lệch khỏi đường xu hướng (`y = x`). | Dễ bị chồng điểm (overplotting) khi dữ liệu lớn, cần lấy mẫu hoặc kết hợp đường tham chiếu. |
 | **Heatmap** *(Biểu đồ nhiệt)* | Ma trận OLAP Pivot `Hãng xe × Phân hạng Condition` (trong Báo cáo & Slide) | Hiển thị ma trận 2 chiều nhiều hàng × nhiều cột bằng thang màu đậm/nhạt kèm số trực tiếp trong ô, dễ thấy vùng giá cao/thấp nhất. | Không phù hợp để đọc xu hướng thời gian liên tục bằng biểu đồ đường. |
+
+
+---
+
+## Phần Diễn Giải Bằng Ngôn Ngữ Bình Dân (Dễ Nhớ Khi Trình Bày)
+
+Nói một cách dân dã, dễ hiểu như đi chợ bán xe cũ thì thế này:
+
+### 1. Project này có mấy bảng Fact?
+Có **3 bảng Fact** (tức là 3 cuốn sổ ghi chép con số), đi kèm với **4 bảng Dim** (4 cuốn sổ tra cứu thông tin như: *Ngày nào? Xe gì? Ai bán? Ở đâu?*).
+
+### 2. Mỗi bảng Fact dùng để làm gì, moi được gì từ nó?
+
+1. **`Fact_Sales` — Cuốn sổ ghi từng chiếc xe bán được (161.673 dòng)**
+   - **Nó là gì:** Cứ mỗi lần búa gõ "bán xong 1 chiếc xe" thì ghi 1 dòng vào đây (giống hóa đơn bán hàng).
+   - **Moi được gì:** Tháng này bán được bao nhiêu chiếc, tổng tiền bao nhiêu; hãng nào bán chạy nhất; xe màu gì, số tự động hay số sàn được chuộng hơn; xe chạy nhiều cây số thì rớt giá cỡ nào; giá bán thật ngoài sàn cao hay thấp hơn giá thị trường tham khảo (`mmr`). *(Lưu ý: đây là tiền bán xe, không phải tiền lời vì không có giá vốn).*
+2. **`Fact_Monthly_Market_Summary` — Cuốn sổ tổng kết cuối tháng cho gọn (224 dòng)**
+   - **Nó là gì:** Thay vì mỗi lần hỏi *"Tháng 1 hãng Ford bán sao?"* lại phải lật cả 161.673 tờ hóa đơn ra cộng lại từ đầu, mình cộng sẵn theo **từng tháng – từng hãng** rồi cất vào đây.
+   - **Moi được gì:** Xem báo cáo tháng, so sánh hãng này với hãng kia và tỷ lệ bán cao hơn giá thị trường **nhanh tức thì**, không phải chờ máy tính ngồi đếm lại hơn trăm nghìn dòng.
+3. **`Fact_Vehicle_Reauction` — Cuốn sổ theo dõi "xe quay đầu" lên sàn nhiều lần (1.084 dòng)**
+   - **Nó là gì:** Trong dữ liệu thật có **1.084 chiếc xe (trùng số khung VIN)** bị đem ra đấu giá lại từ 2 lần trở lên. Bảng này gom riêng những chiếc xe đó lại để theo dõi.
+   - **Moi được gì:** Biết chiếc nào phải đấu giá 2–3 lần mới trôi; từ lần đầu tới lần sau cách nhau bao nhiêu ngày; đấu giá lại thì **giá tăng hay bị rớt giá**, và đồng hồ công-tơ-mét chạy thêm bao nhiêu.
+
+### 3. So sánh các loại biểu đồ (Mỗi hình dùng khi nào?)
+
+- **Biểu đồ cột đứng (Bar dọc):** Dùng để **so xem ai cao hơn ai** khi tên ngắn (ví dụ: Tháng 1 cao hơn Tháng 12, hãng Ford cao hơn Chevrolet).
+- **Biểu đồ cột ngang (Bar ngang):** Cũng để **xếp hạng từ trên xuống**, nhưng dùng khi **tên dài ngoằng** (tên hãng, dòng xe, màu xe) để chữ nằm ngang cho dễ đọc.
+- **Biểu đồ cột nhóm (Grouped Bar):** Dùng để **so 2 thứ cùng lúc** (ví dụ: trong cùng 1 màu xe, cột xanh là *Số tự động*, cột xanh lá là *Số sàn* — nhìn phát biết ngay màu nào đi với hộp số nào nhiều hơn).
+- **Biểu đồ đường (Line):** Dùng để **nhìn lên xuống theo thời gian** hoặc **độ dốc rớt giá** (giá xe theo tháng, hoặc xe càng chạy nhiều cây số thì đường giá cắm đầu đi xuống).
+- **Biểu đồ tròn / bánh (Doughnut / Pie):** Dùng để **chia miếng bánh 100%** (100 chiếc bán ra thì *Số tự động* chiếm bao nhiêu phần, *Số sàn* bao nhiêu phần; hoặc bao nhiêu % bán cao hơn giá thị trường). Chỉ đẹp khi có ít nhóm (2–5 miếng).
+- **Biểu đồ chấm (Scatter):** Mỗi giao dịch là **1 hạt đậu** rải trên hình — giúp nhìn xem đám đông tụ lại ở đâu và phát hiện ngay mấy trường hợp "lạc bầy" (outliers).
+- **Biểu đồ nhiệt (Heatmap):** Giống **bảng tô màu đậm nhạt** — ô nào giá cao thì tô màu xanh đậm, giá thấp thì màu vàng nhạt. Rất tiện khi bảng có nhiều hàng và nhiều cột, liếc mắt là thấy ngay chỗ nào đắt nhất.
