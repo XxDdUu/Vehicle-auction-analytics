@@ -95,6 +95,13 @@
       }
     }
 
+    // Monthly Market Summary & Re-auctioned VIN check (from active rows)
+    const monthlyMakeBuckets = O.group(datedRows, (r) => `${O.monthLabel(r)}|||${r.make}`).size;
+    const aboveMmrCount = rows.filter((r) => Number(r.sellingprice) > Number(r.mmr)).length;
+    const pctAboveMmr = total ? (aboveMmrCount / total) * 100 : 0;
+    const repeatedVins = Array.from(O.group(rows.filter((r) => r.vin), (r) => r.vin))
+      .filter(([, items]) => items.length >= 2);
+
     const colorSharesText = byColor.slice(0, 3)
       .map((c) => `${c.label} (${c.pct.toFixed(1)}%)`)
       .join(", ");
@@ -103,13 +110,17 @@
       .join(", ");
 
     // Headline Trend Summary
-    const headline = `Trong ${O.number.format(total)} giao dịch (${contextLabel}), nhóm xe màu ${topPair.color} kết hợp hộp số ${topPair.transmission} chiếm tỷ trọng lớn nhất với ${O.number.format(topPair.count)} giao dịch (${topPair.pct.toFixed(1)}%), giá bán trung bình ${C.money(topPair.avgPrice)}.`;
+    const headline = `Trong ${O.number.format(total)} giao dịch (${contextLabel}), nhóm xe màu ${topPair.color} kết hợp hộp số ${topPair.transmission} chiếm tỷ trọng lớn nhất với ${O.number.format(topPair.count)} giao dịch (${topPair.pct.toFixed(1)}%), giá bán trung bình ${C.money(topPair.avgPrice)}; tỷ lệ bán cao hơn MMR đạt ${pctAboveMmr.toFixed(1)}%.`;
 
     // Key Findings
     const findings = [
       `Màu sắc dẫn đầu: ${topColor.label} đạt ${O.number.format(topColor.count)} giao dịch (${topColor.pct.toFixed(1)}% thị phần; giá TB ${C.money(topColor.avgPrice)}). Top 3 màu gồm: ${colorSharesText}.`,
       `Hộp số chủ đạo: ${topTrans.label} chiếm ${O.number.format(topTrans.count)} giao dịch (${topTrans.pct.toFixed(1)}% tổng số xe; giá TB ${C.money(topTrans.avgPrice)}). Phân bổ hộp số: ${transSharesText}.`,
-      `Tổ hợp color + transmission cao nhất: ${topPair.color} + ${topPair.transmission} với ${O.number.format(topPair.count)} giao dịch (${topPair.pct.toFixed(1)}%).`
+      `Tổ hợp color + transmission cao nhất: ${topPair.color} + ${topPair.transmission} với ${O.number.format(topPair.count)} giao dịch (${topPair.pct.toFixed(1)}%).`,
+      `Tổng hợp theo Fact_Monthly_Market_Summary: ${O.number.format(monthlyMakeBuckets)} nhóm (tháng × hãng); ${O.number.format(aboveMmrCount)}/${O.number.format(total)} giao dịch (${pctAboveMmr.toFixed(1)}%) chốt cao hơn giá tham chiếu MMR.`,
+      repeatedVins.length
+        ? `Theo dõi Fact_Vehicle_Reauction: phát hiện ${O.number.format(repeatedVins.length)} mã VIN tái đấu giá (≥ 2 lần) trong tập đang lọc.`
+        : `Theo dõi Fact_Vehicle_Reauction: tập đang lọc có 0 mã VIN lặp lại (tất cả VIN đều xuất hiện 1 lần trong lát cắt này).`
     ];
     if (timeSummary) findings.push(timeSummary.text);
 

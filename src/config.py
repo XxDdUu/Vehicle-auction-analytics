@@ -43,6 +43,8 @@ GOLD_DIM_VEHICLE  = str(GOLD_DIR / "dim_vehicle")
 GOLD_DIM_SELLER   = str(GOLD_DIR / "dim_seller")
 GOLD_DIM_LOCATION = str(GOLD_DIR / "dim_location")
 GOLD_FACT_SALES   = str(GOLD_DIR / "fact_sales")
+GOLD_FACT_MONTHLY_SUMMARY = str(GOLD_DIR / "fact_monthly_market_summary")
+GOLD_FACT_REAUCTION       = str(GOLD_DIR / "fact_vehicle_reauction")
 
 # ── Spark Settings ────────────────────────────────────────────────────────────
 SPARK_APP_NAME  = "VehicleAuctionAnalytics"

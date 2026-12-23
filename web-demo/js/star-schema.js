@@ -105,6 +105,59 @@
         { name: "location", type: "STRING", role: "Attr", desc: "Thành phố / trung tâm tổ chức đấu giá." },
         { name: "country", type: "STRING", role: "Attr", desc: "Quốc gia (giữ nguyên giá trị nguồn, gồm cả 'Italya')." }
       ]
+    },
+    Fact_Monthly_Market_Summary: {
+      kind: "fact",
+      type: "AGGREGATE FACT TABLE",
+      role: "Bảng Fact tổng hợp sẵn theo tháng và hãng xe từ Fact_Sales, giúp tăng tốc các truy vấn Roll-up tháng và đối sánh MMR.",
+      grain: "Một dòng = một tổ hợp (sale_month, make).",
+      primaryKey: "summary_key (BIGINT)",
+      foreignKeys: [],
+      measures: ["total_sales_count", "total_transaction_value", "avg_selling_price", "avg_mmr", "avg_price_difference", "pct_above_mmr"],
+      relationshipSummary: "Tổng hợp từ Fact_Sales JOIN Dim_Date JOIN Dim_Vehicle (lưu tại data/gold/fact_monthly_market_summary).",
+      columns: [
+        { name: "summary_key", type: "BIGINT", role: "PK", desc: "Surrogate Key bảng tổng hợp." },
+        { name: "year", type: "INT", role: "Attr", desc: "Năm bán." },
+        { name: "month", type: "INT", role: "Attr", desc: "Tháng bán (1–12)." },
+        { name: "sale_month", type: "STRING", role: "Attr", desc: "Chuỗi yyyy-MM." },
+        { name: "make", type: "STRING", role: "Attr", desc: "Hãng xe." },
+        { name: "total_sales_count", type: "BIGINT", role: "Measure", desc: "Tổng số giao dịch trong tháng của hãng." },
+        { name: "total_transaction_value", type: "DOUBLE", role: "Measure", desc: "Tổng giá trị giao dịch (USD, không phải lợi nhuận)." },
+        { name: "avg_selling_price", type: "DOUBLE", role: "Measure", desc: "Giá bán trung bình." },
+        { name: "avg_mmr", type: "DOUBLE", role: "Measure", desc: "MMR trung bình." },
+        { name: "avg_price_difference", type: "DOUBLE", role: "Measure", desc: "Độ lệch TB (selling_price - mmr)." },
+        { name: "above_mmr_count", type: "BIGINT", role: "Measure", desc: "Số giao dịch bán cao hơn MMR." },
+        { name: "below_mmr_count", type: "BIGINT", role: "Measure", desc: "Số giao dịch bán thấp hơn MMR." },
+        { name: "equal_mmr_count", type: "BIGINT", role: "Measure", desc: "Số giao dịch bán bằng MMR." },
+        { name: "pct_above_mmr", type: "DOUBLE", role: "Measure", desc: "Tỷ lệ % giao dịch bán cao hơn MMR." }
+      ]
+    },
+    Fact_Vehicle_Reauction: {
+      kind: "fact",
+      type: "SNAPSHOT FACT TABLE",
+      role: "Bảng Fact snapshot tích lũy theo dõi các mã VIN xuất hiện >= 2 lần trong Silver Layer (xe tái đấu giá).",
+      grain: "Một dòng = một mã VIN có từ 2 giao dịch trở lên.",
+      primaryKey: "reauction_key (BIGINT)",
+      foreignKeys: [],
+      measures: ["auction_count", "days_between_auctions", "first_selling_price", "last_selling_price", "price_delta", "odometer_delta"],
+      relationshipSummary: "Xây dựng từ Silver Layer theo phân vùng mã VIN (lưu tại data/gold/fact_vehicle_reauction).",
+      columns: [
+        { name: "reauction_key", type: "BIGINT", role: "PK", desc: "Surrogate Key cho mỗi VIN tái đấu giá." },
+        { name: "vin", type: "STRING", role: "Attr", desc: "Mã VIN duy nhất của xe tái đấu giá." },
+        { name: "make", type: "STRING", role: "Attr", desc: "Hãng xe." },
+        { name: "model", type: "STRING", role: "Attr", desc: "Dòng xe." },
+        { name: "auction_count", type: "BIGINT", role: "Measure", desc: "Số lần xe xuất hiện trên sàn đấu giá (>= 2)." },
+        { name: "first_sale_date", type: "DATE", role: "Attr", desc: "Ngày đấu giá đầu tiên ghi nhận." },
+        { name: "last_sale_date", type: "DATE", role: "Attr", desc: "Ngày đấu giá gần nhất ghi nhận." },
+        { name: "days_between_auctions", type: "INT", role: "Measure", desc: "Số ngày giữa lần đầu và lần cuối." },
+        { name: "first_selling_price", type: "DOUBLE", role: "Measure", desc: "Giá bán ở lần đầu tiên (USD)." },
+        { name: "last_selling_price", type: "DOUBLE", role: "Measure", desc: "Giá bán ở lần gần nhất (USD)." },
+        { name: "price_delta", type: "DOUBLE", role: "Measure", desc: "last_selling_price - first_selling_price." },
+        { name: "avg_mmr", type: "DOUBLE", role: "Measure", desc: "MMR trung bình qua các lần đấu giá." },
+        { name: "first_odometer", type: "DOUBLE", role: "Measure", desc: "Odometer lần đầu." },
+        { name: "last_odometer", type: "DOUBLE", role: "Measure", desc: "Odometer lần cuối." },
+        { name: "odometer_delta", type: "DOUBLE", role: "Measure", desc: "Chênh lệch odometer giữa các lần đấu giá." }
+      ]
     }
   };
 
@@ -210,17 +263,35 @@
     svg.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
     svg.setAttribute("width", bounds.width);
     svg.setAttribute("height", bounds.height);
-    const fact = canvas.querySelector('[data-table="Fact_Sales"]').getBoundingClientRect();
+    const factEl = canvas.querySelector('[data-table="Fact_Sales"]');
+    if (!factEl) return;
     const selected = canvas.querySelector(".schema-card.selected")?.dataset.table;
-    svg.innerHTML = connections.map(([name]) => {
-      const dim = canvas.querySelector(`[data-table="${name}"]`).getBoundingClientRect();
+
+    function box(name) {
+      const el = canvas.querySelector(`[data-table="${name}"]`);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left - bounds.left,
+        right: r.right - bounds.left,
+        top: r.top - bounds.top,
+        bottom: r.bottom - bounds.top,
+        cx: r.left + r.width / 2 - bounds.left,
+        cy: r.top + r.height / 2 - bounds.top
+      };
+    }
+
+    const starPaths = connections.map(([name]) => {
+      const dim = box(name);
+      const fact = box("Fact_Sales");
+      if (!dim || !fact) return "";
       const isVertical = name === "Dim_Date" || name === "Dim_Location";
       const start = isVertical
-        ? { x: dim.left + dim.width / 2 - bounds.left, y: name === "Dim_Date" ? dim.bottom - bounds.top : dim.top - bounds.top }
-        : { x: name === "Dim_Vehicle" ? dim.right - bounds.left : dim.left - bounds.left, y: dim.top + dim.height / 2 - bounds.top };
+        ? { x: dim.cx, y: name === "Dim_Date" ? dim.bottom : dim.top }
+        : { x: name === "Dim_Vehicle" ? dim.right : dim.left, y: dim.cy };
       const end = isVertical
-        ? { x: fact.left + fact.width / 2 - bounds.left, y: name === "Dim_Date" ? fact.top - bounds.top : fact.bottom - bounds.top }
-        : { x: name === "Dim_Vehicle" ? fact.left - bounds.left : fact.right - bounds.left, y: fact.top + fact.height / 2 - bounds.top };
+        ? { x: fact.cx, y: name === "Dim_Date" ? fact.top : fact.bottom }
+        : { x: name === "Dim_Vehicle" ? fact.left : fact.right, y: fact.cy };
       const active = !selected || selected === "Fact_Sales" || selected === name;
       const middle = isVertical ? (start.y + end.y) / 2 : (start.x + end.x) / 2;
       const path = isVertical
@@ -229,7 +300,45 @@
       const labelX = isVertical ? end.x + 7 : name === "Dim_Vehicle" ? end.x - 19 : end.x + 7;
       const labelY = isVertical ? (name === "Dim_Date" ? end.y + 17 : end.y - 7) : end.y - 7;
       return `<path d="${path}" class="schema-path ${active ? "is-active" : "is-muted"}"></path><text x="${labelX}" y="${labelY}" class="schema-many ${active ? "is-active" : "is-muted"}">N</text>`;
-    }).join("");
+    });
+
+    // Connect supplementary Fact tables into the Star Schema
+    const extraLinks = [
+      { from: "Dim_Date", to: "Fact_Monthly_Market_Summary", side: "h-left", label: "N", dashed: false },
+      { from: "Dim_Vehicle", to: "Fact_Monthly_Market_Summary", side: "v-up", label: "N", dashed: false },
+      { from: "Fact_Sales", to: "Fact_Monthly_Market_Summary", side: "diag-tl", label: "", dashed: true },
+      { from: "Dim_Vehicle", to: "Fact_Vehicle_Reauction", side: "v-down", label: "N", dashed: false },
+      { from: "Fact_Sales", to: "Fact_Vehicle_Reauction", side: "diag-bl", label: "", dashed: true }
+    ];
+
+    const extraPaths = extraLinks.map((lnk) => {
+      const a = box(lnk.from);
+      const b = box(lnk.to);
+      if (!a || !b) return "";
+      const active = !selected || selected === lnk.from || selected === lnk.to;
+      let p = "";
+      let lx = 0, ly = 0;
+      if (lnk.side === "h-left") {
+        const y = Math.min(a.cy, b.cy);
+        p = `M ${a.left} ${y} L ${b.right} ${y}`;
+        lx = b.right + 7; ly = y - 6;
+      } else if (lnk.side === "v-up") {
+        p = `M ${a.cx} ${a.top} L ${b.cx} ${b.bottom}`;
+        lx = b.cx + 7; ly = b.bottom + 14;
+      } else if (lnk.side === "v-down") {
+        p = `M ${a.cx} ${a.bottom} L ${b.cx} ${b.top}`;
+        lx = b.cx + 7; ly = b.top - 7;
+      } else if (lnk.side === "diag-tl") {
+        p = `M ${a.left + 12} ${a.top} L ${b.right} ${b.bottom - 10}`;
+      } else if (lnk.side === "diag-bl") {
+        p = `M ${a.left + 12} ${a.bottom} L ${b.right} ${b.top + 10}`;
+      }
+      const cls = `schema-path ${active ? "is-active" : "is-muted"} ${lnk.dashed ? "is-dashed" : ""}`;
+      const txt = lnk.label ? `<text x="${lx}" y="${ly}" class="schema-many ${active ? "is-active" : "is-muted"}">${lnk.label}</text>` : "";
+      return `<path d="${p}" class="${cls}"></path>${txt}`;
+    });
+
+    svg.innerHTML = starPaths.join("") + extraPaths.join("");
   }
 
   function init() {
@@ -246,6 +355,15 @@
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           select(card, true);
+        }
+      });
+    });
+    document.querySelectorAll(".schema-extra-card").forEach((card) => {
+      card.addEventListener("click", () => openModal(card.dataset.table));
+      card.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openModal(card.dataset.table);
         }
       });
     });

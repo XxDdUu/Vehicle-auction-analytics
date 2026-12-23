@@ -122,6 +122,8 @@ tbody td small { display: block; margin-top: 3px; color: #9aa4b4; font-size: 9px
 .schema-card { position: relative; z-index: 2; min-width: 0; padding: 12px; background: #fff; border: 1px solid #e6eaf2; border-radius: 8px; cursor: pointer; transition: border-color .16s, box-shadow .16s, transform .16s; }
 .schema-card:hover { border-color: #b6c5ff; box-shadow: 0 5px 16px #2b3c6610; transform: translateY(-1px); }
 .schema-card.selected { border-color: #7790ff; box-shadow: 0 0 0 2px #4c6fff13, 0 5px 17px #23375d0b; }
+.fact-summary-card { grid-area: 1 / 1; border-color: #c4b5fd; background: #fcfaff; }
+.fact-reauction-card { grid-area: 3 / 1; border-color: #c4b5fd; background: #fcfaff; }
 .dim-date { grid-area: 1 / 2; width: 100%; }
 .dim-vehicle { grid-area: 2 / 1; }
 .fact-card { grid-area: 2 / 2; border-color: #aab9ff; background: #fcfcff; }
@@ -147,6 +149,8 @@ tbody td small { display: block; margin-top: 3px; color: #9aa4b4; font-size: 9px
 .schema-path { fill: none; stroke-width: 1.8; transition: opacity .16s, stroke .16s; }
 .schema-path.is-active { stroke: #8ca0ee; }
 .schema-path.is-muted { stroke: #dce1eb; opacity: .5; }
+.schema-path.is-dashed { stroke-dasharray: 5 4; }
+.schema-legend i.dashed { border-top: 1.5px dashed #8ca0ee; background: transparent; height: 0; }
 .schema-many { font: 700 9px "DM Sans", sans-serif; }
 .schema-many.is-active { fill: #6277cf; }
 .schema-many.is-muted { fill: #aeb7c6; }

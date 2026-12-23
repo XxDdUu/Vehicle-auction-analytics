@@ -80,6 +80,17 @@ def init_olap_views(spark: SparkSession) -> Dict[str, DataFrame]:
         dfs[view_name] = df
         logger.info("[OLAP] View registered: %s (%d rows)", view_name, df.count())
 
+    optional_facts = {
+        "fact_monthly_market_summary": config.GOLD_FACT_MONTHLY_SUMMARY,
+        "fact_vehicle_reauction": config.GOLD_FACT_REAUCTION,
+    }
+    for view_name, path in optional_facts.items():
+        if Path(path).exists():
+            df = spark.read.parquet(path)
+            df.createOrReplaceTempView(view_name)
+            dfs[view_name] = df
+            logger.info("[OLAP] Optional Fact View registered: %s (%d rows)", view_name, df.count())
+
     # Create a comprehensive joined view for dimensional operations
     spark.sql("""
         CREATE OR REPLACE TEMP VIEW v_sales_star AS
@@ -1191,6 +1202,51 @@ def analyze_monthly_trend_color_transmission(spark: SparkSession) -> DataFrame:
     return spark.sql(query)
 
 
+def analyze_monthly_market_summary_from_fact(spark: SparkSession, limit: int = 20) -> DataFrame:
+    """
+    Truy vấn trực tiếp bảng Aggregate Fact `fact_monthly_market_summary` để tổng hợp hiệu suất tháng × hãng.
+    """
+    query = f"""
+        SELECT
+            sale_month,
+            make,
+            total_sales_count,
+            total_transaction_value,
+            avg_selling_price,
+            avg_mmr,
+            avg_price_difference,
+            pct_above_mmr
+        FROM fact_monthly_market_summary
+        ORDER BY total_transaction_value DESC
+        LIMIT {int(limit)}
+    """
+    return spark.sql(query)
+
+
+def analyze_vehicle_reauctions(spark: SparkSession, limit: int = 20) -> DataFrame:
+    """
+    Truy vấn bảng Accumulating Snapshot `fact_vehicle_reauction` (các xe có >= 2 lần đấu giá).
+    """
+    query = f"""
+        SELECT
+            vin,
+            make,
+            model,
+            auction_count,
+            first_sale_date,
+            last_sale_date,
+            days_between_auctions,
+            first_selling_price,
+            last_selling_price,
+            price_delta,
+            odometer_delta
+        FROM fact_vehicle_reauction
+        ORDER BY auction_count DESC, ABS(price_delta) DESC
+        LIMIT {int(limit)}
+    """
+    return spark.sql(query)
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # 8. Export Utilities & Full Execution
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1375,6 +1431,16 @@ def run_all_olap_queries(spark: SparkSession, export_csv: bool = True) -> Dict[s
     adv11 = analyze_monthly_trend_color_transmission(spark)
     print_olap_preview(adv11, "F11. Monthly Sales Trend by Color and Transmission (sale_date)")
     results["monthly_trend_color_transmission"] = adv11
+
+    if "fact_monthly_market_summary" in spark.catalog.listTables() or spark.catalog.tableExists("fact_monthly_market_summary"):
+        adv12 = analyze_monthly_market_summary_from_fact(spark, limit=20)
+        print_olap_preview(adv12, "F12. Monthly Market Summary (Aggregate Fact)")
+        results["monthly_market_summary"] = adv12
+
+    if "fact_vehicle_reauction" in spark.catalog.listTables() or spark.catalog.tableExists("fact_vehicle_reauction"):
+        adv13 = analyze_vehicle_reauctions(spark, limit=20)
+        print_olap_preview(adv13, "F13. Vehicle Re-auctions (Repeated VIN Snapshot Fact)")
+        results["vehicle_reauctions"] = adv13
 
     if export_csv:
         print("\n" + "─" * 78)

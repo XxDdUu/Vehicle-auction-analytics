@@ -18,7 +18,7 @@ Mở `index.html` trực tiếp bằng trình duyệt. Chart.js, Lucide Icons v�
 ## Chức năng
 
 - **Tổng quan:** KPI, bộ lọc năm/hãng xe, xu hướng giao dịch, Top hãng, cơ cấu kiểu dáng và bảng giao dịch gần đây.
-- **Data Warehouse:** Sơ đồ `Fact_Sales` với bốn dimension (`Dim_Date`, `Dim_Vehicle`, `Dim_Seller`, `Dim_Location`), PK/FK, quan hệ `1:N`. Nhấn vào bất kỳ thẻ bảng nào để mở modal + panel chi tiết đầy đủ (loại bảng, grain, khóa chính, khóa ngoại, measure, quan hệ liên kết và toàn bộ danh sách cột đối chiếu đúng theo schema thực tế trong `src/fact_sales.py` và `src/dimensions.py`, bao gồm cả 9 cờ `dq_*` trên `Fact_Sales`).
+- **Data Warehouse:** Sơ đồ **3 bảng Fact + 4 bảng Dimension** (`Fact_Sales` ở trung tâm nối 1:N với `Dim_Date`, `Dim_Vehicle`, `Dim_Seller`, `Dim_Location`; kết nối trực tiếp với 2 bảng Fact bổ sung `Fact_Monthly_Market_Summary` và `Fact_Vehicle_Reauction`). Nhấn vào bất kỳ thẻ bảng nào để mở modal + panel chi tiết đầy đủ đối chiếu đúng theo schema thực tế trong `src/fact_sales.py`, `src/fact_additional.py` và `src/dimensions.py`.
 - **ETL Pipeline:** Chọn Bronze, Silver, Gold và OLAP để đọc mục đích, đầu vào/đầu ra, bước xử lý và công nghệ; chỉ là minh họa kiến trúc.
 - **OLAP Explorer:** Roll-up theo năm/quý/tháng; drill-down theo thời gian, xe hoặc địa lý; Slice theo một chiều; Dice với bộ lọc kết hợp; Pivot với lựa chọn hàng, cột và measure. Bảng và biểu đồ được tính lại trên dữ liệu demo.
 - **Market Insights:**

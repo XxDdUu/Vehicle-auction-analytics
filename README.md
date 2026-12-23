@@ -346,7 +346,9 @@ data/
     ├── dim_vehicle/                 ← Dimension xe (68,653 rows)
     ├── dim_seller/                  ← Dimension người bán (7,756 rows)
     ├── dim_location/                ← Dimension địa điểm (1,007 rows)
-    └── fact_sales/                  ← Fact table (161,673 rows, 0% unknown keys)
+    ├── fact_sales/                  ← Fact table chính (161,673 rows, 0% unknown keys)
+    ├── fact_monthly_market_summary/ ← Aggregate Fact tháng × hãng (224 rows)
+    └── fact_vehicle_reauction/      ← Snapshot Fact VIN tái đấu giá (1,084 rows)
 
 reports/
 ├── Q01_monthly_revenue/             ← 16 Business Queries (Parquet + PNG)
