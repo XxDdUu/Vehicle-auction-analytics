@@ -247,12 +247,17 @@
       });
     });
 
-    modal.classList.remove("hidden");
+    modal.classList.remove("hidden", "is-open");
+    void modal.offsetWidth;
+    modal.classList.add("is-open");
     if (window.lucide) lucide.createIcons();
   }
 
   function closeModal() {
-    document.getElementById("schemaModal")?.classList.add("hidden");
+    const modal = document.getElementById("schemaModal");
+    if (!modal) return;
+    modal.classList.remove("is-open");
+    modal.classList.add("hidden");
   }
 
   function drawLines() {

@@ -2,6 +2,7 @@
   const O = window.VehicleOLAP;
   const palette = ["#4c6fff", "#16a88a", "#f0a33b", "#9b78e8", "#e36f73", "#39a9c5", "#6e91b8", "#e19a62", "#77b7a3", "#9d86b8"];
   const charts = new Map();
+  const configs = new Map();
   const money = (value) => O.currency.format(value);
 
   function applyChartTheme(options) {
@@ -37,7 +38,11 @@
     applyChartTheme(chartOptions);
     const instance = new Chart(canvas, { type, data, options: chartOptions });
     charts.set(id, instance);
+    if (id !== "insightModalCanvas") configs.set(id, { type, data, options });
     return instance;
+  }
+  function getConfig(id) {
+    return configs.get(id) || null;
   }
   function setTheme() {
     if (!charts.size) return;
@@ -100,6 +105,6 @@
     }).join("") : `<tr><td colspan="7" class="empty-row">Không có giao dịch phù hợp.</td></tr>`;
   }
 
-  window.VehicleCharts = Object.freeze({ chart, palette, money, merge, setTheme });
+  window.VehicleCharts = Object.freeze({ chart, getConfig, palette, money, merge, setTheme });
   window.VehicleDashboard = Object.freeze({ renderOverview, filteredOverviewRows });
 })();

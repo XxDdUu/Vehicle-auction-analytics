@@ -759,3 +759,53 @@ html[data-theme="dark"] .trend-block li { color: #cbd5e1; }
 @media (max-width: 560px) {
   .trend-evidence-grid { grid-template-columns: 1fr; }
 }
+
+
+/* ── Insight Zoom Modal & Animation ──────────────────────────────────────── */
+.heading-actions { display: inline-flex; align-items: center; gap: 6px; }
+.info-button { cursor: pointer; transition: transform .15s, background .15s, color .15s; }
+.info-button:hover { transform: scale(1.08); background: #eff6ff; color: #2563eb; }
+
+@keyframes modalBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modalZoomIn {
+  from { opacity: 0; transform: scale(0.90) translateY(12px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.modal-backdrop.is-open { animation: modalBackdropIn .22s ease-out forwards; }
+.modal-backdrop.is-open .modal-dialog {
+  animation: modalZoomIn .28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.insight-zoom-dialog { width: min(980px, 100%); }
+.insight-modal-chart-wrap {
+  position: relative; height: 350px; width: 100%;
+  background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px;
+}
+.insight-detail-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+}
+.insight-detail-box {
+  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px;
+}
+.insight-detail-box small { display: block; font: 700 10.5px "DM Sans", sans-serif; color: #64748b; text-transform: uppercase; margin-bottom: 4px; }
+.insight-detail-box strong { display: block; font: 800 15px "Manrope", sans-serif; color: #0f172a; margin-bottom: 2px; }
+.insight-detail-box span { font-size: 12px; color: #475569; line-height: 1.45; }
+.insight-detail-explain {
+  background: #eff6ff; border-left: 4px solid #2563eb; border-radius: 8px;
+  padding: 11px 14px; font-size: 13px; line-height: 1.55; color: #1e3a8a;
+}
+
+html[data-theme="dark"] .insight-modal-chart-wrap { background: #141d2e; border-color: #2c3b54; }
+html[data-theme="dark"] .insight-detail-box { background: #172133; border-color: #2c3b54; }
+html[data-theme="dark"] .insight-detail-box strong { color: #f1f5f9; }
+html[data-theme="dark"] .insight-detail-box span { color: #cbd5e1; }
+html[data-theme="dark"] .insight-detail-explain { background: #1e293b; color: #bfdbfe; border-left-color: #60a5fa; }
+html[data-theme="dark"] .info-button:hover { background: #1e293b; color: #93c5fd; }
+
+@media (max-width: 720px) {
+  .insight-modal-chart-wrap { height: 260px; }
+  .insight-detail-grid { grid-template-columns: 1fr; }
+}

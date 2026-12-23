@@ -2,6 +2,8 @@
   const O = window.VehicleOLAP;
   const C = window.VehicleCharts;
   let transmissionGrain = "month";
+  let lastFilteredRows = [];
+  let lastContextLabel = "Toàn bộ tập dữ liệu demo";
 
   function getFilters() {
     return {
@@ -247,9 +249,11 @@
       fillTransmissionFilter(payload.records);
 
       const rows = O.filterRows(filters, payload.records);
+      lastFilteredRows = rows;
+      lastContextLabel = formatContextLabel(filters);
       setStatus("", "");
 
-      window.VehicleTrendSummary?.renderInto("insightsTrendSummary", rows, formatContextLabel(filters));
+      window.VehicleTrendSummary?.renderInto("insightsTrendSummary", rows, lastContextLabel);
 
       if (!rows.length) {
         if (grid) grid.classList.add("hidden");
@@ -356,6 +360,239 @@
     }
   }
 
+  function buildChartDetail(chartId, rows) {
+    const total = rows.length;
+    const avgAll = O.average(rows, "sellingprice");
+    const totalVal = O.sum(rows, "sellingprice");
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    const specs = {
+      insightColors: () => {
+        const list = groupedStats(rows, (r) => O.normalizeColor(r.color), "count");
+        const top = list[0];
+        const miss = list.find((x) => x.label.startsWith("Chưa xác định"));
+        return {
+          title: "Xu hướng theo màu sắc (Dim_Vehicle.color)",
+          subtitle: `Sắp xếp giảm dần theo số lượng giao dịch · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Màu phổ biến nhất", top ? top.label : "—", top ? `${O.number.format(top.count)} GD (${(top.count / total * 100).toFixed(1)}%)` : ""],
+            ["Giá TB màu dẫn đầu", top ? C.money(top.avg) : "—", `So với TB chung: ${C.money(avgAll)}`],
+            ["Giá trị thiếu / NULL", miss ? `${O.number.format(miss.count)} GD` : "0 GD", "Gom vào nhóm Chưa xác định (Unknown)"]
+          ],
+          explain: `Biểu đồ thống kê ${list.length} nhóm màu ngoại thất từ Dim_Vehicle.color. Các bản ghi thiếu/rỗng/NULL được chuẩn hóa tách riêng thay vì xóa bỏ, giúp bảo toàn đủ ${O.number.format(total)} giao dịch.`
+        };
+      },
+      insightTransmissionShare: () => {
+        const list = groupedStats(rows, (r) => O.normalizeTransmission(r.transmission), "count");
+        const top = list[0];
+        const sec = list[1];
+        return {
+          title: "Doanh số theo loại hộp số (Dim_Vehicle.transmission)",
+          subtitle: `Đã chuẩn hóa cách viết tương đương · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Hộp số chủ đạo", top ? top.label : "—", top ? `${O.number.format(top.count)} GD (${(top.count / total * 100).toFixed(1)}%)` : ""],
+            ["Nhóm đứng thứ 2", sec ? sec.label : "—", sec ? `${O.number.format(sec.count)} GD · TB ${C.money(sec.avg)}` : "Không có"],
+            ["Tổng số nhóm hộp số", `${list.length} nhóm`, "Không tự gộp giá trị chưa xác định"]
+          ],
+          explain: `Hàm chuẩn hóa gom các biến thể viết hoa/thường ('automatic', 'Automatic' → 'Automatic'; 'manual', 'Manual' → 'Manual') và giữ riêng nhóm chưa xác định để phản ánh trung thực chất lượng dữ liệu.`
+        };
+      },
+      insightTransmissionTrend: () => {
+        const valid = rows.filter((r) => typeof r.saledate === "string" && /^\d{4}-\d{2}-\d{2}/.test(r.saledate));
+        const keyFn = (r) => (transmissionGrain === "year" ? String(O.saleYear(r)) : O.monthLabel(r));
+        const byPeriod = Array.from(O.group(valid, keyFn), ([p, items]) => ({ p, count: items.length })).sort((a, b) => a.p.localeCompare(b.p));
+        const peak = byPeriod.slice().sort((a, b) => b.count - a.count)[0];
+        return {
+          title: `Xu hướng doanh số hộp số theo ${transmissionGrain === "year" ? "năm" : "tháng"} bán`,
+          subtitle: `Trục thời gian lấy từ Dim_Date.sale_date · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Số kỳ quan sát", `${byPeriod.length} ${transmissionGrain === "year" ? "năm" : "tháng"}`, byPeriod.length ? `${byPeriod[0].p} → ${byPeriod[byPeriod.length - 1].p}` : "—"],
+            ["Kỳ cao điểm nhất", peak ? peak.p : "—", peak ? `${O.number.format(peak.count)} giao dịch` : ""],
+            ["Tổng giao dịch hợp lệ", O.number.format(valid.length), "Dựa 100% trên Dim_Date.sale_date"]
+          ],
+          explain: `Biểu đồ tách từng đường theo loại hộp số và lấy mốc thời gian từ Dim_Date.sale_date (tuyệt đối không dùng năm sản xuất manufacture_year) để phản ánh đúng nhịp giao dịch thực tế.`
+        };
+      },
+      insightColorTransmission: () => {
+        const pairs = Array.from(O.group(rows, (r) => `${O.normalizeColor(r.color)} + ${O.normalizeTransmission(r.transmission)}`),
+          ([label, items]) => ({ label, count: items.length, avg: O.average(items, "sellingprice") })).sort((a, b) => b.count - a.count);
+        const top = pairs[0];
+        return {
+          title: "Phân tích kết hợp Màu sắc × Hộp số",
+          subtitle: `Biểu đồ cột nhóm Top 8 màu sắc × loại hộp số · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Tổ hợp phổ biến #1", top ? top.label : "—", top ? `${O.number.format(top.count)} GD (${(top.count / total * 100).toFixed(1)}%)` : ""],
+            ["Giá bán TB tổ hợp #1", top ? C.money(top.avg) : "—", `TB toàn bộ: ${C.money(avgAll)}`],
+            ["Số tổ hợp phân tích", `${pairs.length} cặp`, "Hiển thị Top 8 màu có sản lượng cao nhất"]
+          ],
+          explain: `Biểu đồ cột nhóm giúp so sánh trực diện mức độ tập trung của từng loại hộp số trong mỗi màu xe. Rê chuột vào từng cột để xem số lượng giao dịch và giá bán trung bình của cặp tương ứng.`
+        };
+      },
+      insightTopMakes: () => {
+        const makes = groupedStats(rows, (r) => r.make, "sum");
+        const top = makes[0];
+        return {
+          title: "Top 10 hãng xe theo tổng giá trị giao dịch",
+          subtitle: `SUM(selling_price) · không phải lợi nhuận · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Hãng dẫn đầu", top ? top.label : "—", top ? `${C.money(top.value)} (${O.number.format(top.count)} GD)` : ""],
+            ["Tỷ trọng giá trị Top 1", top && totalVal ? `${(top.value / totalVal * 100).toFixed(1)}%` : "0%", `Tổng toàn sàn: ${C.money(totalVal)}`],
+            ["Số hãng có giao dịch", `${makes.length} hãng`, `Giá TB chung: ${C.money(avgAll)}`]
+          ],
+          explain: `Xếp hạng các hãng xe dựa trên tổng giá trị giao dịch (SUM(selling_price)). Đây là tổng doanh số gõ búa, không phản ánh lợi nhuận vì dữ liệu không chứa giá vốn hay chi phí.`
+        };
+      },
+      insightModels: () => {
+        const models = Array.from(O.group(rows, (r) => `${r.make} ${r.model}`), ([label, items]) => ({ label, count: items.length, avg: O.average(items, "sellingprice") })).sort((a, b) => b.count - a.count);
+        const top = models[0];
+        return {
+          title: "Top 10 dòng xe giao dịch nhiều nhất",
+          subtitle: `Xếp hạng theo số lượng giao dịch (SUM(sales_count)) · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Dòng xe bán chạy #1", top ? top.label : "—", top ? `${O.number.format(top.count)} giao dịch` : ""],
+            ["Giá TB dòng xe #1", top ? C.money(top.avg) : "—", `So với TB chung: ${C.money(avgAll)}`],
+            ["Tổng số dòng xe", `${models.length} dòng`, "Tính trên phạm vi lọc hiện tại"]
+          ],
+          explain: `Cho biết những mẫu xe có tính thanh khoản cao nhất trên sàn đấu giá. Các dòng phổ thông thường đứng đầu về số lượng nhờ nguồn cung lớn từ xe cho thuê và đại lý.`
+        };
+      },
+      insightAvgMake: () => {
+        const avgs = groupedStats(rows, (r) => r.make, "average");
+        const top = avgs[0];
+        const low = avgs[avgs.length - 1];
+        return {
+          title: "Giá bán trung bình theo hãng xe",
+          subtitle: `AVG(selling_price) · USD / giao dịch · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Hãng giá TB cao nhất", top ? top.label : "—", top ? `${C.money(top.value)} (${O.number.format(top.count)} GD)` : ""],
+            ["Hãng giá TB thấp nhất", low ? low.label : "—", low ? `${C.money(low.value)} (${O.number.format(low.count)} GD)` : ""],
+            ["Giá bán TB toàn bộ", C.money(avgAll), `Trên ${O.number.format(total)} giao dịch`]
+          ],
+          explain: `Giá bán bình quân phản ánh phân khúc định vị của từng hãng. Các hãng xe sang thường có đơn giá cao hơn nhưng số lượng giao dịch ít hơn nhóm xe phổ thông.`
+        };
+      },
+      insightBody: () => {
+        const bodies = groupedStats(rows, (r) => r.body, "count");
+        const top = bodies[0];
+        return {
+          title: "Phân bố thị hiếu theo kiểu dáng thân xe (body)",
+          subtitle: `Tỷ trọng số lượng giao dịch · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Kiểu dáng chủ đạo", top ? top.label : "—", top ? `${O.number.format(top.count)} GD (${(top.count / total * 100).toFixed(1)}%)` : ""],
+            ["Giá TB kiểu dáng #1", top ? C.money(top.avg) : "—", `TB chung: ${C.money(avgAll)}`],
+            ["Số kiểu dáng", `${bodies.length} loại`, "Từ Dim_Vehicle.body"]
+          ],
+          explain: `Thể hiện cơ cấu nhu cầu theo kiểu dáng thân vỏ (Sedan, SUV, Truck, Hatchback, Van...). Giúp nhận diện nhóm phương tiện chiếm thị phần áp đảo trên sàn.`
+        };
+      },
+      insightCondition: () => {
+        const bands = ["Thấp (18–26)", "Trung bình (27–37)", "Cao (38–49)"].map((label) => {
+          const s = rows.filter((r) => O.conditionBand(r) === label);
+          return { label, count: s.length, avg: O.average(s, "sellingprice") };
+        });
+        return {
+          title: "So sánh giá bán theo nhóm tình trạng xe (Condition)",
+          subtitle: `AVG(selling_price) theo 3 phân hạng điểm kiểm định · ${esc(lastContextLabel)}`,
+          cards: bands.map((b) => [b.label, C.money(b.avg), `${O.number.format(b.count)} giao dịch`]),
+          explain: `Điểm tình trạng kỹ thuật (condition) có tương quan thuận rất rõ với giá bán đấu giá: xe tình trạng tốt hơn thường đạt mức giá gõ búa trung bình cao hơn.`
+        };
+      },
+      insightOdometer: () => {
+        const lowOdo = rows.filter((r) => r.odometer < 50000);
+        const highOdo = rows.filter((r) => r.odometer >= 120000);
+        return {
+          title: "Mối quan hệ giữa Odometer và Giá bán",
+          subtitle: `Biểu đồ phân tán từng giao dịch · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Xe chạy ít (< 50k)", C.money(O.average(lowOdo, "sellingprice")), `${O.number.format(lowOdo.length)} giao dịch`],
+            ["Xe chạy nhiều (≥ 120k)", C.money(O.average(highOdo, "sellingprice")), `${O.number.format(highOdo.length)} giao dịch`],
+            ["Odometer trung bình", `${O.number.format(Math.round(O.average(rows, "odometer")))} mi`, "Lấy mẫu 1/4 điểm để dễ quan sát"]
+          ],
+          explain: `Thể hiện xu hướng khấu hao tự nhiên theo quãng đường đã đi: chỉ số odometer càng tăng thì giá bán trung bình càng giảm. Các điểm nằm xa đám mây chính thường là xe hạng sang hoặc tình trạng đặc biệt.`
+        };
+      },
+      insightMMRScatter: () => {
+        const avgDiff = O.average(rows.map((r) => ({ d: r.sellingprice - r.mmr })), "d");
+        const avgMmr = O.average(rows, "mmr");
+        return {
+          title: "So sánh Selling Price với giá tham khảo MMR",
+          subtitle: `Đường chéo y = x là mốc bán bằng đúng MMR · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Selling Price TB", C.money(avgAll), `${O.number.format(total)} giao dịch`],
+            ["MMR tham khảo TB", C.money(avgMmr), "Manheim Market Report"],
+            ["Độ lệch TB (Price - MMR)", `${avgDiff >= 0 ? "+" : ""}${C.money(avgDiff)}`, "Không phải lợi nhuận ròng"]
+          ],
+          explain: `Các điểm nằm phía trên đường chéo nét đứt là giao dịch bán cao hơn giá thị trường tham khảo MMR; phía dưới là bán thấp hơn MMR. Độ bám sát đường chéo phản ánh độ tin cậy của chỉ số MMR.`
+        };
+      },
+      insightMMRShare: () => {
+        const above = rows.filter((r) => r.sellingprice > r.mmr).length;
+        const equal = rows.filter((r) => r.sellingprice === r.mmr).length;
+        const below = total - above - equal;
+        return {
+          title: "Tỷ lệ giao dịch bán Cao hơn / Bằng / Thấp hơn MMR",
+          subtitle: `Phân loại toàn bộ ${O.number.format(total)} giao dịch · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Cao hơn MMR", `${(above / total * 100).toFixed(1)}%`, `${O.number.format(above)} giao dịch`],
+            ["Bằng đúng MMR", `${(equal / total * 100).toFixed(1)}%`, `${O.number.format(equal)} giao dịch`],
+            ["Thấp hơn MMR", `${(below / total * 100).toFixed(1)}%`, `${O.number.format(below)} giao dịch`]
+          ],
+          explain: `Tổng hợp tỷ trọng giao dịch theo chênh lệch so với giá tham khảo MMR. Lưu ý: giao dịch bán cao hơn hay thấp hơn MMR chỉ phản ánh mức giá so với tham chiếu thị trường, không đồng nghĩa lời hay lỗ.`
+        };
+      }
+    };
+
+    const builder = specs[chartId];
+    return builder ? builder() : {
+      title: "Chi tiết biểu đồ",
+      subtitle: lastContextLabel,
+      cards: [["Số giao dịch", O.number.format(total), "Trong phạm vi lọc"]],
+      explain: "Biểu đồ được tính toán trực tiếp trên dữ liệu đang hiển thị."
+    };
+  }
+
+  function openChartModal(chartId) {
+    const cfg = C.getConfig(chartId);
+    const modal = document.getElementById("insightModal");
+    if (!cfg || !modal) return;
+
+    const detail = buildChartDetail(chartId, lastFilteredRows);
+    document.getElementById("insightModalHeader").innerHTML = `
+      <span class="detail-type is-fact">MARKET INSIGHTS · PHÓNG TO CHI TIẾT</span>
+      <h2 id="insightModalTitle">${detail.title}</h2>
+      <p class="modal-subtitle">${detail.subtitle}</p>`;
+
+    document.getElementById("insightModalDetails").innerHTML = `
+      <div class="insight-detail-grid">
+        ${detail.cards.map(([lbl, val, sub]) => `<div class="insight-detail-box"><small>${lbl}</small><strong>${val}</strong><span>${sub}</span></div>`).join("")}
+      </div>
+      <div class="insight-detail-explain"><strong>Giải thích chi tiết:</strong> ${detail.explain}</div>`;
+
+    modal.classList.remove("hidden", "is-open");
+    void modal.offsetWidth;
+    modal.classList.add("is-open");
+
+    const clonedData = {
+      labels: cfg.data.labels ? [...cfg.data.labels] : undefined,
+      datasets: (cfg.data.datasets || []).map((ds) => ({ ...ds, data: Array.isArray(ds.data) ? [...ds.data] : ds.data }))
+    };
+    const zoomedOptions = C.merge(cfg.options || {}, {
+      animation: { duration: 350 },
+      plugins: { legend: { labels: { font: { size: 13 } } } }
+    });
+    requestAnimationFrame(() => {
+      C.chart("insightModalCanvas", cfg.type, clonedData, zoomedOptions);
+    });
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function closeChartModal() {
+    const modal = document.getElementById("insightModal");
+    if (!modal) return;
+    modal.classList.remove("is-open");
+    modal.classList.add("hidden");
+  }
+
   function init() {
     ["insightMake", "insightColor", "insightTransmission", "insightFrom", "insightTo"].forEach((id) => {
       document.getElementById(id)?.addEventListener("change", render);
@@ -374,8 +611,18 @@
         render();
       });
     });
-    document.querySelectorAll(".info-button").forEach((button) => button.setAttribute("aria-label", button.title));
+    document.querySelectorAll(".info-button[data-chart]").forEach((button) => {
+      button.setAttribute("aria-label", button.title);
+      button.addEventListener("click", () => openChartModal(button.dataset.chart));
+    });
+    document.getElementById("closeInsightModal")?.addEventListener("click", closeChartModal);
+    document.getElementById("insightModal")?.addEventListener("click", (event) => {
+      if (event.target.id === "insightModal") closeChartModal();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeChartModal();
+    });
   }
 
-  window.VehicleInsights = Object.freeze({ init, render });
+  window.VehicleInsights = Object.freeze({ init, render, openChartModal });
 })();
