@@ -1090,6 +1090,107 @@ def rank_makes_by_year_window(
     return spark.sql(query)
 
 
+def analyze_sales_by_color(spark: SparkSession) -> DataFrame:
+    """
+    Phân tích số lượng giao dịch, giá bán trung bình và tỷ trọng thị trường theo màu xe (Dim_Vehicle.color).
+    """
+    query = """
+        SELECT
+            CASE
+                WHEN v.color IS NULL OR TRIM(v.color) = '' THEN 'Unknown'
+                ELSE INITCAP(TRIM(v.color))
+            END AS color,
+            SUM(f.sales_count) AS sales_count,
+            ROUND(AVG(f.selling_price), 2) AS avg_selling_price,
+            ROUND(SUM(f.sales_count) * 100.0 / SUM(SUM(f.sales_count)) OVER (), 2) AS market_share_pct
+        FROM fact_sales f
+        JOIN dim_vehicle v ON f.vehicle_key = v.vehicle_key
+        GROUP BY 1
+        ORDER BY sales_count DESC
+    """
+    return spark.sql(query)
+
+
+def analyze_sales_by_transmission(spark: SparkSession) -> DataFrame:
+    """
+    Phân tích số lượng giao dịch, giá bán trung bình và tỷ trọng theo loại hộp số (Dim_Vehicle.transmission).
+    Chuẩn hóa cách viết tương đương nhưng giữ nguyên giá trị chưa xác định.
+    """
+    query = """
+        SELECT
+            CASE
+                WHEN v.transmission IS NULL OR TRIM(v.transmission) = '' THEN 'Unknown'
+                WHEN LOWER(TRIM(v.transmission)) IN ('automatic', 'auto') THEN 'Automatic'
+                WHEN LOWER(TRIM(v.transmission)) = 'manual' THEN 'Manual'
+                ELSE TRIM(v.transmission)
+            END AS transmission,
+            SUM(f.sales_count) AS sales_count,
+            ROUND(AVG(f.selling_price), 2) AS avg_selling_price,
+            ROUND(SUM(f.sales_count) * 100.0 / SUM(SUM(f.sales_count)) OVER (), 2) AS market_share_pct
+        FROM fact_sales f
+        JOIN dim_vehicle v ON f.vehicle_key = v.vehicle_key
+        GROUP BY 1
+        ORDER BY sales_count DESC
+    """
+    return spark.sql(query)
+
+
+def analyze_color_by_transmission(spark: SparkSession) -> DataFrame:
+    """
+    Phân tích kết hợp số lượng giao dịch, giá bán TB và tỷ trọng theo color + transmission.
+    """
+    query = """
+        SELECT
+            CASE
+                WHEN v.color IS NULL OR TRIM(v.color) = '' THEN 'Unknown'
+                ELSE INITCAP(TRIM(v.color))
+            END AS color,
+            CASE
+                WHEN v.transmission IS NULL OR TRIM(v.transmission) = '' THEN 'Unknown'
+                WHEN LOWER(TRIM(v.transmission)) IN ('automatic', 'auto') THEN 'Automatic'
+                WHEN LOWER(TRIM(v.transmission)) = 'manual' THEN 'Manual'
+                ELSE TRIM(v.transmission)
+            END AS transmission,
+            SUM(f.sales_count) AS sales_count,
+            ROUND(AVG(f.selling_price), 2) AS avg_selling_price,
+            ROUND(SUM(f.sales_count) * 100.0 / SUM(SUM(f.sales_count)) OVER (), 2) AS market_share_pct
+        FROM fact_sales f
+        JOIN dim_vehicle v ON f.vehicle_key = v.vehicle_key
+        GROUP BY 1, 2
+        ORDER BY sales_count DESC
+    """
+    return spark.sql(query)
+
+
+def analyze_monthly_trend_color_transmission(spark: SparkSession) -> DataFrame:
+    """
+    Phân tích xu hướng doanh số theo tháng dựa trên Dim_Date.sale_date cho tổ hợp color + transmission.
+    """
+    query = """
+        SELECT
+            DATE_FORMAT(d.sale_date, 'yyyy-MM') AS sale_month,
+            CASE
+                WHEN v.color IS NULL OR TRIM(v.color) = '' THEN 'Unknown'
+                ELSE INITCAP(TRIM(v.color))
+            END AS color,
+            CASE
+                WHEN v.transmission IS NULL OR TRIM(v.transmission) = '' THEN 'Unknown'
+                WHEN LOWER(TRIM(v.transmission)) IN ('automatic', 'auto') THEN 'Automatic'
+                WHEN LOWER(TRIM(v.transmission)) = 'manual' THEN 'Manual'
+                ELSE TRIM(v.transmission)
+            END AS transmission,
+            SUM(f.sales_count) AS sales_count,
+            ROUND(AVG(f.selling_price), 2) AS avg_selling_price
+        FROM fact_sales f
+        JOIN dim_vehicle v ON f.vehicle_key = v.vehicle_key
+        JOIN dim_date d ON f.date_key = d.date_key
+        WHERE d.sale_date IS NOT NULL
+        GROUP BY 1, 2, 3
+        ORDER BY sale_month, sales_count DESC
+    """
+    return spark.sql(query)
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # 8. Export Utilities & Full Execution
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1258,6 +1359,22 @@ def run_all_olap_queries(spark: SparkSession, export_csv: bool = True) -> Dict[s
     adv7 = analyze_seller_performance_by_region(spark, limit=10)
     print_olap_preview(adv7, "F7. Seller Performance by Region")
     results["seller_performance"] = adv7
+
+    adv8 = analyze_sales_by_color(spark)
+    print_olap_preview(adv8, "F8. Sales Count & Market Share by Color")
+    results["sales_by_color"] = adv8
+
+    adv9 = analyze_sales_by_transmission(spark)
+    print_olap_preview(adv9, "F9. Sales Count & Market Share by Transmission")
+    results["sales_by_transmission"] = adv9
+
+    adv10 = analyze_color_by_transmission(spark)
+    print_olap_preview(adv10, "F10. Sales Count & Avg Price by Color and Transmission")
+    results["color_by_transmission"] = adv10
+
+    adv11 = analyze_monthly_trend_color_transmission(spark)
+    print_olap_preview(adv11, "F11. Monthly Sales Trend by Color and Transmission (sale_date)")
+    results["monthly_trend_color_transmission"] = adv11
 
     if export_csv:
         print("\n" + "─" * 78)

@@ -44,8 +44,18 @@
     }
     if (state.tab === "slice") {
       const field = state.sliceDimension;
-      const options = field === "year" ? [...new Set(O.records.map(O.saleYear))].sort().map(String) : distinct(field);
-      return select("sliceDimension", [{ value: "year", label: "Năm bán" }, { value: "make", label: "Hãng xe" }, { value: "state", label: "Bang / khu vực" }, { value: "seller", label: "Người bán" }], field, "Chiều") +
+      const options = field === "year"
+        ? [...new Set(O.records.map(O.saleYear))].sort().map(String)
+        : field === "color"
+          ? [...new Set(O.records.map((r) => O.normalizeColor(r.color)))].sort()
+          : field === "transmission"
+            ? [...new Set(O.records.map((r) => O.normalizeTransmission(r.transmission)))].sort()
+            : distinct(field);
+      return select("sliceDimension", [
+        { value: "year", label: "Năm bán" }, { value: "make", label: "Hãng xe" },
+        { value: "color", label: "Màu sắc" }, { value: "transmission", label: "Hộp số" },
+        { value: "state", label: "Bang / khu vực" }, { value: "seller", label: "Người bán" }
+      ], field, "Chiều") +
         select("sliceValue", optionList(options, "Chọn một giá trị"), state.sliceValue, "Giá trị");
     }
     if (state.tab === "dice") {
@@ -59,12 +69,12 @@
       return `${html}<button class="button primary" id="applyDice"><i data-lucide="list-filter"></i> Apply Filters</button><button class="button secondary" id="resetDice"><i data-lucide="rotate-ccw"></i> Reset</button>`;
     }
     return select("pivotRows", [
-      { value: "make", label: "Hãng xe" }, { value: "body", label: "Kiểu dáng" },
-      { value: "state", label: "Bang" }, { value: "conditionBand", label: "Nhóm tình trạng" }
+      { value: "make", label: "Hãng xe" }, { value: "color", label: "Màu sắc" }, { value: "transmission", label: "Hộp số" },
+      { value: "body", label: "Kiểu dáng" }, { value: "state", label: "Bang" }, { value: "conditionBand", label: "Nhóm tình trạng" }
     ], state.pivotRows, "Hàng") +
       select("pivotColumns", [
-        { value: "saleYear", label: "Năm" }, { value: "make", label: "Hãng xe" },
-        { value: "body", label: "Kiểu dáng" }, { value: "state", label: "Bang" },
+        { value: "saleYear", label: "Năm" }, { value: "transmission", label: "Hộp số" }, { value: "color", label: "Màu sắc" },
+        { value: "make", label: "Hãng xe" }, { value: "body", label: "Kiểu dáng" }, { value: "state", label: "Bang" },
         { value: "conditionBand", label: "Nhóm tình trạng" }
       ], state.pivotColumns, "Cột") +
       select("pivotMetric", [
@@ -82,6 +92,7 @@
       { key: "average", title: "Giá bán TB", render: (row) => C.money(row.average) }
     ], { labels: rows.map((row) => row.label), datasets: [{ label: "Tổng giá trị giao dịch", data: rows.map((row) => row.total), backgroundColor: "#4c6fff", borderRadius: 5 }] },
     "bar", { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } }, scales: { y: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } } } });
+    window.VehicleTrendSummary?.renderInto("olapTrendSummary", O.records, `OLAP Roll-up (${byLabel})`);
   }
   function renderDrill() {
     const rows = O.hierarchyRows(state.drillDimension, state.drillLevel, state.drillParent || null);
@@ -114,6 +125,20 @@
         render();
       });
     });
+    const drillSubset = state.drillParent ? O.records.filter((row) => {
+      if (state.drillDimension === "time") {
+        if (state.drillLevel === 1) return O.saleYear(row) === Number(state.drillParent);
+        const match = state.drillParent.match(/^(\d{4})-Q([1-4])$/);
+        return match && O.saleYear(row) === Number(match[1]) && O.quarter(row) === Number(match[2]);
+      }
+      if (state.drillDimension === "vehicle") {
+        const [make, model] = state.drillParent.split(" / ");
+        return state.drillLevel === 1 ? row.make === state.drillParent : row.make === make && row.model === model;
+      }
+      const [country, stateCode] = state.drillParent.split(" / ");
+      return state.drillLevel === 1 ? row.country === state.drillParent : row.country === country && row.state === stateCode;
+    }) : O.records;
+    window.VehicleTrendSummary?.renderInto("olapTrendSummary", drillSubset, `OLAP Drill-down · ${dimName}${state.drillParent ? ` (${state.drillParent})` : ""}`);
   }
   function renderSlice() {
     const field = state.sliceDimension;
@@ -130,6 +155,7 @@
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } },
       scales: { x: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } } }
     });
+    window.VehicleTrendSummary?.renderInto("olapTrendSummary", rows, activeValue ? `OLAP Slice · ${field} = ${activeValue}` : "OLAP Slice (chưa chọn giá trị)");
   }
   function renderDice() {
     const filters = window.VehicleDiceFilters || {};
@@ -143,6 +169,8 @@
       { key: "average", title: "Giá bán TB", render: (row) => C.money(row.average) }
     ], { labels: grouped.map((row) => row.label), datasets: [{ label: "Tổng giá trị", data: grouped.map((row) => row.total), borderColor: "#e19a62", backgroundColor: "rgba(225,154,98,.12)", fill: true, tension: .3 }] },
     "line", { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } }, scales: { y: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } } } });
+    const diceCtx = Object.entries(filters).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join(", ");
+    window.VehicleTrendSummary?.renderInto("olapTrendSummary", rows, diceCtx ? `OLAP Dice (${diceCtx})` : "OLAP Dice (chưa lọc)");
   }
   function renderPivot() {
     const rowKey = state.pivotRows;
@@ -164,6 +192,7 @@
       plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${metric === "count" ? O.number.format(ctx.raw) : C.money(ctx.raw)}` } } },
       scales: { y: { ticks: { callback: (v) => metric === "count" ? O.number.format(v) : `$${O.number.format(v / 1000)}k` } } }
     });
+    window.VehicleTrendSummary?.renderInto("olapTrendSummary", O.records, `OLAP Pivot (${rowTitle} × ${colTitle})`);
   }
   function render() {
     const [title, description] = labels[state.tab];

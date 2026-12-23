@@ -18,18 +18,24 @@ Mở `index.html` trực tiếp bằng trình duyệt. Chart.js, Lucide Icons v�
 ## Chức năng
 
 - **Tổng quan:** KPI, bộ lọc năm/hãng xe, xu hướng giao dịch, Top hãng, cơ cấu kiểu dáng và bảng giao dịch gần đây.
-- **Data Warehouse:** Sơ đồ Fact_Sales với bốn dimension, PK/FK, quan hệ 1:N, chọn bảng để xem vai trò và danh sách cột.
+- **Data Warehouse:** Sơ đồ `Fact_Sales` với bốn dimension (`Dim_Date`, `Dim_Vehicle`, `Dim_Seller`, `Dim_Location`), PK/FK, quan hệ `1:N`. Nhấn vào bất kỳ thẻ bảng nào để mở modal + panel chi tiết đầy đủ (loại bảng, grain, khóa chính, khóa ngoại, measure, quan hệ liên kết và toàn bộ danh sách cột đối chiếu đúng theo schema thực tế trong `src/fact_sales.py` và `src/dimensions.py`, bao gồm cả 9 cờ `dq_*` trên `Fact_Sales`).
 - **ETL Pipeline:** Chọn Bronze, Silver, Gold và OLAP để đọc mục đích, đầu vào/đầu ra, bước xử lý và công nghệ; chỉ là minh họa kiến trúc.
 - **OLAP Explorer:** Roll-up theo năm/quý/tháng; drill-down theo thời gian, xe hoặc địa lý; Slice theo một chiều; Dice với bộ lọc kết hợp; Pivot với lựa chọn hàng, cột và measure. Bảng và biểu đồ được tính lại trên dữ liệu demo.
-- **Market Insights:** Top hãng/dòng xe, giá trung bình, kiểu dáng, màu, condition, odometer, so sánh selling price với MMR và tỷ lệ giao dịch trên/bằng/dưới MMR.
+- **Market Insights:**
+  - Bộ lọc đồng bộ theo **Hãng xe (`make`)**, **Màu sắc (`color`)** và **Khoảng thời gian bán (`Dim_Date.sale_date`)**, kèm trạng thái loading, empty state và xử lý lỗi.
+  - **Xu hướng theo màu sắc (`Dim_Vehicle.color`):** Số lượng giao dịch sắp xếp giảm dần; tooltip hiển thị màu xe, số giao dịch và giá bán trung bình; các giá trị thiếu/rỗng/`NULL` được gom vào `Chưa xác định (Unknown)`.
+  - **Phân tích theo hộp số (`Dim_Vehicle.transmission`):** Chuẩn hóa cách viết (`automatic` → `Automatic`, `manual` → `Manual`), giữ riêng các giá trị chưa xác định (không tự gộp); gồm biểu đồ tỷ trọng và biểu đồ xu hướng theo tháng/năm dựa trên `Dim_Date.sale_date` (không dùng `manufacture_year`).
+  - **Kết hợp màu sắc & hộp số (`color × transmission`):** Biểu đồ cột nhóm so sánh số giao dịch và giá bán trung bình theo từng cặp màu sắc × loại hộp số.
+  - Các biểu đồ thị hiếu khác: Top hãng/dòng xe, giá trung bình, kiểu dáng, condition, odometer, so sánh `sellingprice` với `mmr` và tỷ lệ trên/bằng/dưới MMR.
 - **Data Explorer:** Schema 19 cột, số null của dữ liệu demo, tìm kiếm, lọc hãng, phân trang và reset.
 - **Giao diện:** Nút sáng/tối trên thanh điều hướng; lựa chọn được lưu trong trình duyệt.
 
 ## Cấu trúc
 
 - `index.html`: khung trang và nội dung các khu vực.
-- `css/styles.css`: bố cục responsive và giao diện.
-- `js/demo-data.js`: nguồn dữ liệu mẫu và schema.
+- `css/styles.css`: bố cục responsive, modal Star Schema và giao diện sáng/tối.
+- `js/demo-data.js`: nguồn dữ liệu mẫu (384 bản ghi) và schema.
+- `js/data-provider.js`: lớp truy cập dữ liệu tách biệt (`VehicleDataProvider`), hỗ trợ gắn adapter API backend thực tế sau này.
 - `js/olap.js`, `js/olap-explorer.js`: phép tổng hợp, lọc và giao diện OLAP.
 - `js/dashboard.js`, `js/market-insights.js`: biểu đồ và dashboard.
 - `js/star-schema.js`, `js/etl-pipeline.js`: sơ đồ kho dữ liệu và minh họa pipeline.

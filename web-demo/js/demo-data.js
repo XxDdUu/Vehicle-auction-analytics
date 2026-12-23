@@ -23,7 +23,7 @@
   ];
   const sellers = ["Metro Auto Auction", "Premier Fleet Remarketing", "Northstar Motors", "Central Vehicle Group", "Summit Auto Exchange", "Harbor Fleet Services"];
   const interiors = ["Black", "Gray", "Tan", "Beige", "Brown"];
-  const transmissions = ["automatic", "automatic", "automatic", "manual"];
+  const transmissions = ["automatic", "Automatic", "automatic", "manual", "Manual", "automatic"];
   const dateLabels = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
   function makeRecord(i) {
@@ -49,12 +49,12 @@
       model: vehicle[0],
       trim: vehicle[1],
       body: vehicle[2],
-      transmission: i % 41 === 0 ? null : transmissions[i % transmissions.length],
+      transmission: i % 41 === 0 ? null : i % 67 === 0 ? "" : transmissions[i % transmissions.length],
       vin: "DEMO" + String(10000000000000000 + i * 81731).slice(1),
       state: location[0],
       condition,
       odometer,
-      color: colors[(i * 5 + Math.floor(i / 8)) % colors.length],
+      color: i % 37 === 0 ? null : i % 59 === 0 ? "  " : colors[(i * 5 + Math.floor(i / 8)) % colors.length],
       interior: i % 37 === 0 ? null : interiors[(i * 3 + 1) % interiors.length],
       seller: sellers[(i * 5 + Math.floor(i / 17)) % sellers.length],
       mmr,
@@ -82,7 +82,7 @@
       { key: "state", type: "String", description: "Bang / khu vực tổ chức đấu giá.", nullable: false },
       { key: "condition", type: "Number", description: "Điểm tình trạng xe trong dữ liệu.", nullable: false },
       { key: "odometer", type: "Number", description: "Số đo công-tơ-mét.", nullable: false },
-      { key: "color", type: "String", description: "Màu ngoại thất.", nullable: false },
+      { key: "color", type: "String", description: "Màu ngoại thất (có thể thiếu/rỗng trong dữ liệu demo).", nullable: true },
       { key: "interior", type: "String", description: "Màu nội thất.", nullable: true },
       { key: "seller", type: "String", description: "Người bán / đơn vị consignor.", nullable: false },
       { key: "mmr", type: "Number", description: "Giá thị trường tham khảo (USD).", nullable: false },

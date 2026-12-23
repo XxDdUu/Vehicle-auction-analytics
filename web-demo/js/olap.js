@@ -24,11 +24,28 @@
     if (row.condition < 38) return "Trung bình (27–37)";
     return "Cao (38–49)";
   }
+  function normalizeColor(raw) {
+    if (raw == null) return "Chưa xác định (Unknown)";
+    const cleaned = String(raw).trim();
+    if (!cleaned) return "Chưa xác định (Unknown)";
+    return cleaned.charAt(0).toUpperCase() + cleaned.slice(1).toLowerCase();
+  }
+  function normalizeTransmission(raw) {
+    if (raw == null) return "Chưa xác định";
+    const cleaned = String(raw).trim();
+    if (!cleaned) return "Chưa xác định";
+    const lower = cleaned.toLowerCase();
+    if (lower === "automatic" || lower === "auto") return "Automatic";
+    if (lower === "manual") return "Manual";
+    return cleaned;
+  }
   function value(row, key) {
     if (key === "saleYear") return saleYear(row);
     if (key === "saleQuarter") return `Q${quarter(row)}`;
     if (key === "saleMonth") return monthLabel(row);
     if (key === "conditionBand") return conditionBand(row);
+    if (key === "color") return normalizeColor(row.color);
+    if (key === "transmission") return normalizeTransmission(row.transmission);
     return row[key] == null || row[key] === "" ? "Unknown" : row[key];
   }
   function sum(rows, field) { return rows.reduce((total, row) => total + (Number(row[field]) || 0), 0); }
@@ -92,6 +109,8 @@
     return rows.filter((row) => {
       if (filters.year && saleYear(row) !== Number(filters.year)) return false;
       if (filters.make && row.make !== filters.make) return false;
+      if (filters.color && normalizeColor(row.color) !== filters.color) return false;
+      if (filters.transmission && normalizeTransmission(row.transmission) !== filters.transmission) return false;
       if (filters.body && row.body !== filters.body) return false;
       if (filters.state && row.state !== filters.state) return false;
       if (filters.seller && row.seller !== filters.seller) return false;
@@ -128,6 +147,7 @@
 
   window.VehicleOLAP = Object.freeze({
     records, currency, number, dimensions, saleYear, quarter, month, monthLabel, conditionBand,
+    normalizeColor, normalizeTransmission,
     value, sum, average, group, rollup, hierarchyRows, filterRows, pivot
   });
 })();

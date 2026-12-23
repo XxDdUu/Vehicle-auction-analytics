@@ -33,6 +33,10 @@ from src.olap import (
     get_top_makes,
     analyze_sellingprice_vs_mmr,
     rank_makes_by_year_window,
+    analyze_sales_by_color,
+    analyze_sales_by_transmission,
+    analyze_color_by_transmission,
+    analyze_monthly_trend_color_transmission,
 )
 
 
@@ -334,3 +338,25 @@ class TestOLAPAdvanced:
         for row in df.collect():
             total_pct = float(row.pct_above_mmr + row.pct_below_mmr + row.pct_equal_mmr)
             assert abs(total_pct - 100.0) < 0.2
+
+
+class TestColorAndTransmissionOLAP:
+    def test_sales_by_color_and_market_share(self, spark):
+        df = analyze_sales_by_color(spark)
+        rows = df.collect()
+        assert sum(r.sales_count for r in rows) == 10
+        assert abs(sum(float(r.market_share_pct) for r in rows) - 100.0) < 0.2
+
+    def test_sales_by_transmission_normalized(self, spark):
+        df = analyze_sales_by_transmission(spark)
+        rows = {r.transmission: r for r in df.collect()}
+        assert "Automatic" in rows
+        assert sum(r.sales_count for r in rows.values()) == 10
+
+    def test_color_transmission_and_monthly_trend(self, spark):
+        df_pair = analyze_color_by_transmission(spark)
+        assert sum(r.sales_count for r in df_pair.collect()) == 10
+        df_trend = analyze_monthly_trend_color_transmission(spark)
+        trend_rows = df_trend.collect()
+        assert len(trend_rows) > 0
+        assert sum(r.sales_count for r in trend_rows) == 10
