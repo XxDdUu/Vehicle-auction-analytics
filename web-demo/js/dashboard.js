@@ -19,6 +19,7 @@
   }
 
   function chart(id, type, data, options = {}) {
+    if (id !== "insightModalCanvas") configs.set(id, { type, data, options });
     const canvas = document.getElementById(id);
     if (!canvas || !window.Chart) return null;
     if (charts.has(id)) charts.get(id).destroy();
@@ -38,7 +39,6 @@
     applyChartTheme(chartOptions);
     const instance = new Chart(canvas, { type, data, options: chartOptions });
     charts.set(id, instance);
-    if (id !== "insightModalCanvas") configs.set(id, { type, data, options });
     return instance;
   }
   function getConfig(id) {

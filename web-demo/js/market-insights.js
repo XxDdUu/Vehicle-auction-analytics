@@ -552,9 +552,11 @@
   }
 
   function openChartModal(chartId) {
-    const cfg = C.getConfig(chartId);
     const modal = document.getElementById("insightModal");
-    if (!cfg || !modal) return;
+    if (!modal || !chartId) return;
+    if (!lastFilteredRows.length && O.records.length) {
+      lastFilteredRows = O.filterRows(getFilters(), O.records);
+    }
 
     const detail = buildChartDetail(chartId, lastFilteredRows);
     document.getElementById("insightModalHeader").innerHTML = `
@@ -572,17 +574,24 @@
     void modal.offsetWidth;
     modal.classList.add("is-open");
 
-    const clonedData = {
-      labels: cfg.data.labels ? [...cfg.data.labels] : undefined,
-      datasets: (cfg.data.datasets || []).map((ds) => ({ ...ds, data: Array.isArray(ds.data) ? [...ds.data] : ds.data }))
-    };
-    const zoomedOptions = C.merge(cfg.options || {}, {
-      animation: { duration: 350 },
-      plugins: { legend: { labels: { font: { size: 13 } } } }
-    });
-    requestAnimationFrame(() => {
-      C.chart("insightModalCanvas", cfg.type, clonedData, zoomedOptions);
-    });
+    const cfg = C.getConfig(chartId);
+    if (cfg && window.Chart) {
+      try {
+        const clonedData = {
+          labels: cfg.data.labels ? [...cfg.data.labels] : undefined,
+          datasets: (cfg.data.datasets || []).map((ds) => ({ ...ds, data: Array.isArray(ds.data) ? [...ds.data] : ds.data }))
+        };
+        const zoomedOptions = C.merge(cfg.options || {}, {
+          animation: { duration: 350 },
+          plugins: { legend: { labels: { font: { size: 13 } } } }
+        });
+        requestAnimationFrame(() => {
+          C.chart("insightModalCanvas", cfg.type, clonedData, zoomedOptions);
+        });
+      } catch (err) {
+        console.warn("[MarketInsights] Modal chart render error:", err);
+      }
+    }
     if (window.lucide) lucide.createIcons();
   }
 
@@ -613,7 +622,10 @@
     });
     document.querySelectorAll(".info-button[data-chart]").forEach((button) => {
       button.setAttribute("aria-label", button.title);
-      button.addEventListener("click", () => openChartModal(button.dataset.chart));
+    });
+    document.getElementById("insightsGrid")?.addEventListener("click", (event) => {
+      const btn = event.target.closest(".info-button[data-chart]");
+      if (btn) openChartModal(btn.dataset.chart);
     });
     document.getElementById("closeInsightModal")?.addEventListener("click", closeChartModal);
     document.getElementById("insightModal")?.addEventListener("click", (event) => {
