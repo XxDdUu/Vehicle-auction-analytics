@@ -2,7 +2,7 @@
   const stages = {
     bronze: {
       title: "Bronze Layer", purpose: "Lưu giữ bản sao dữ liệu nguồn theo dạng thô để truy xuất và kiểm tra nguồn gốc.",
-      input: "sell_car1.csv · các trường nguồn", output: "Bản ghi landing giữ nguyên cấu trúc; trong pipeline thật có thể lưu Parquet.",
+      input: "sell_car1.csv · 161.673 giao dịch, 19 cột", output: "data/bronze · Parquet giữ nguyên giá trị nguồn",
       steps: ["Đọc CSV và nhận diện schema", "Ghi dữ liệu thô, không áp dụng quy tắc nghiệp vụ", "Giữ dấu vết nguồn để đối soát"],
       technology: "Apache Spark / PySpark · Spark CSV reader · Parquet"
     },
@@ -20,8 +20,8 @@
     },
     olap: {
       title: "OLAP Analytics", purpose: "Tổng hợp và truy vấn Star Schema để trả lời câu hỏi kinh doanh.",
-      input: "Fact_Sales cùng bốn dimension ở Gold", output: "Roll-up, drill-down, slice, dice, pivot và báo cáo phân tích.",
-      steps: ["Đăng ký view từ Gold tables", "Kết hợp measure và dimension theo câu hỏi", "Xuất kết quả phân tích phục vụ báo cáo"],
+      input: "Fact_Sales cùng bốn dimension ở Gold", output: "Báo cáo OLAP trong reports/ và file dữ liệu cho website này",
+      steps: ["Đăng ký view từ Gold tables", "Kết hợp measure và dimension theo câu hỏi", "Xuất báo cáo CSV và dữ liệu Gold cho website (src/export_web.py)"],
       technology: "Spark SQL / PySpark · DataFrame aggregations"
     }
   };

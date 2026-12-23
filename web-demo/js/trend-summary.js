@@ -68,18 +68,12 @@
         const first = byMonth[0];
         const last = byMonth[byMonth.length - 1];
         const peak = byMonth.slice().sort((a, b) => b.count - a.count)[0];
-        const delta = last.count - first.count;
-        const deltaPct = first.count ? (delta / first.count) * 100 : 0;
-        const direction = delta > 0 ? "tăng" : delta < 0 ? "giảm" : "đi ngang";
         timeSummary = {
           periods: byMonth.length,
           first,
           last,
           peak,
-          delta,
-          deltaPct,
-          direction,
-          text: `Theo Dim_Date.sale_date (${first.period} → ${last.period}, ${byMonth.length} tháng), sản lượng ${direction} ${delta >= 0 ? "+" : ""}${O.number.format(delta)} giao dịch (${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%), đạt đỉnh vào ${peak.period} (${O.number.format(peak.count)} xe).`
+          text: `Theo Dim_Date.sale_date (${first.period} → ${last.period}, ${byMonth.length} tháng có dữ liệu), giao dịch tập trung nhiều nhất vào ${peak.period} (${O.number.format(peak.count)} xe, ${(peak.count / datedRows.length * 100).toFixed(1)}%). Dữ liệu các tháng không đầy đủ nên không dùng để kết luận xu hướng tăng/giảm.`
         };
       } else if (byMonth.length === 1) {
         timeSummary = {
@@ -87,9 +81,6 @@
           first: byMonth[0],
           last: byMonth[0],
           peak: byMonth[0],
-          delta: 0,
-          deltaPct: 0,
-          direction: "ổn định",
           text: `Dữ liệu hiện chỉ ghi nhận trong 1 kỳ bán (${byMonth[0].period}) với ${O.number.format(byMonth[0].count)} giao dịch, chưa đủ chuỗi thời gian để kết luận xu hướng tăng/giảm.`
         };
       }
@@ -187,8 +178,7 @@
     if (!container) return;
 
     const meta = window.VehicleDataProvider?.getSourceMeta?.() || {
-      isDemo: true,
-      label: "DEMO DATA · Dữ liệu minh họa"
+      label: "DỮ LIỆU THẬT · Gold Layer"
     };
     const analysis = computeTrendAnalysis(rows, contextLabel);
 

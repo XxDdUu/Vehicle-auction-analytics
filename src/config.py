@@ -46,6 +46,9 @@ GOLD_FACT_SALES   = str(GOLD_DIR / "fact_sales")
 GOLD_FACT_MONTHLY_SUMMARY = str(GOLD_DIR / "fact_monthly_market_summary")
 GOLD_FACT_REAUCTION       = str(GOLD_DIR / "fact_vehicle_reauction")
 
+# ── Web Demo ─────────────────────────────────────────────────────────────────
+WEB_DATA_JS = str(PROJECT_ROOT / "web-demo" / "data" / "warehouse-data.js")
+
 # ── Spark Settings ────────────────────────────────────────────────────────────
 SPARK_APP_NAME  = "VehicleAuctionAnalytics"
 SPARK_MASTER    = os.environ.get("SPARK_MASTER", "local[*]")

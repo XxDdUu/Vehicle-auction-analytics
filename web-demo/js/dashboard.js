@@ -4,6 +4,15 @@
   const charts = new Map();
   const configs = new Map();
   const money = (value) => O.currency.format(value);
+  const compact = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+  function axisMoney(value) {
+    const size = Math.abs(value);
+    if (size >= 1e9) return `$${compact.format(value / 1e9)} tỷ`;
+    if (size >= 1e6) return `$${compact.format(value / 1e6)} tr`;
+    return size >= 1e3 ? `$${compact.format(value / 1e3)}k` : `$${compact.format(value)}`;
+  }
+
+  if (window.Chart) Chart.defaults.locale = "vi-VN";
 
   function applyChartTheme(options) {
     const dark = document.documentElement.dataset.theme === "dark";
@@ -14,6 +23,7 @@
       Object.values(options.scales).forEach((scale) => {
         scale.ticks = { ...scale.ticks, color: text };
         scale.grid = { ...scale.grid, color: grid };
+        if (scale.title) scale.title = { ...scale.title, color: text };
       });
     }
   }
@@ -51,6 +61,8 @@
     renderOverview();
     window.VehicleInsights?.render();
     window.VehicleOlapExplorer?.render();
+    window.VehiclePriceLookup?.render();
+    window.VehicleSellers?.render();
   }
   function merge(target, source) {
     const result = { ...target };
@@ -67,6 +79,13 @@
     return { callbacks: { label: (ctx) => `${ctx.dataset.label || ""}: ${money(ctx.parsed.y ?? ctx.parsed.x ?? ctx.raw)}` } };
   }
 
+  /* Doughnut charts are unreadable with dozens of slices; keep the largest and sum the rest. */
+  function topWithOther(groups, limit = 7) {
+    if (groups.length <= limit + 1) return groups;
+    const rest = groups.slice(limit);
+    return [...groups.slice(0, limit), { label: `Khác (${rest.length} loại)`, count: rest.reduce((n, item) => n + item.count, 0) }];
+  }
+
   function filteredOverviewRows() {
     const period = document.getElementById("overviewPeriod")?.value;
     const make = document.getElementById("overviewMake")?.value;
@@ -77,7 +96,10 @@
     const count = rows.length;
     const above = rows.filter((row) => row.sellingprice > row.mmr).length;
     document.getElementById("metricTransactions").textContent = O.number.format(count);
-    document.getElementById("metricValue").textContent = money(O.sum(rows, "sellingprice"));
+    const totalValue = O.sum(rows, "sellingprice");
+    const valueCard = document.getElementById("metricValue");
+    valueCard.textContent = totalValue >= 1e9 ? `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 }).format(totalValue / 1e9)} tỷ US$` : money(totalValue);
+    valueCard.title = money(totalValue);
     document.getElementById("metricAverage").textContent = money(O.average(rows, "sellingprice"));
     document.getElementById("metricMMR").textContent = money(O.average(rows, "mmr"));
     document.getElementById("metricAboveMMR").textContent = `${count ? (above / count * 100).toFixed(1) : "0.0"}%`;
@@ -87,16 +109,17 @@
     chart("overviewTrend", "line", {
       labels: trend.map((item) => item.label),
       datasets: [{ label: "Giá trị giao dịch", data: trend.map((item) => item.total), borderColor: "#4c6fff", backgroundColor: "rgba(76,111,255,.10)", fill: true, tension: .35, pointRadius: 2, pointHoverRadius: 5, borderWidth: 2 }]
-    }, { plugins: { tooltip: moneyTooltip() }, scales: { y: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } } } });
+    }, { plugins: { tooltip: moneyTooltip() }, scales: { y: { ticks: { callback: axisMoney } } } });
 
     const makes = Array.from(O.group(rows, (row) => row.make), ([label, items]) => ({ label, total: O.sum(items, "sellingprice") })).sort((a, b) => b.total - a.total).slice(0, 10);
     chart("overviewMakes", "bar", baseDatasets(makes.map((item) => item.label), makes.map((item) => item.total), "Tổng sellingprice"), {
       indexAxis: "y", plugins: { legend: { display: false }, tooltip: moneyTooltip() },
-      scales: { x: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } }, y: { grid: { display: false } } }
+      scales: { x: { ticks: { callback: axisMoney } }, y: { grid: { display: false }, ticks: { autoSkip: false } } }
     });
     const bodies = Array.from(O.group(rows, (row) => row.body), ([label, items]) => ({ label, count: items.length })).sort((a, b) => b.count - a.count);
-    chart("overviewBody", "doughnut", { labels: bodies.map((item) => item.label), datasets: [{ data: bodies.map((item) => item.count), backgroundColor: palette, borderColor: "#fff", borderWidth: 3, hoverOffset: 4 }] }, { cutout: "68%" });
-    const recent = rows.slice().sort((a, b) => b.saledate.localeCompare(a.saledate) || b.id - a.id).slice(0, 7);
+    const shownBodies = topWithOther(bodies);
+    chart("overviewBody", "doughnut", { labels: shownBodies.map((item) => item.label), datasets: [{ data: shownBodies.map((item) => item.count), backgroundColor: palette, borderColor: "#fff", borderWidth: 3, hoverOffset: 4 }] }, { cutout: "68%" });
+    const recent = rows.slice().sort((a, b) => (a.saledate < b.saledate ? 1 : a.saledate > b.saledate ? -1 : b.id - a.id)).slice(0, 7);
     document.getElementById("recentRows").innerHTML = recent.length ? recent.map((row) => {
       const difference = row.sellingprice - row.mmr;
       const cls = difference > 0 ? "positive" : difference < 0 ? "negative" : "neutral";
@@ -105,6 +128,6 @@
     }).join("") : `<tr><td colspan="7" class="empty-row">Không có giao dịch phù hợp.</td></tr>`;
   }
 
-  window.VehicleCharts = Object.freeze({ chart, getConfig, palette, money, merge, setTheme });
+  window.VehicleCharts = Object.freeze({ chart, getConfig, palette, money, axisMoney, topWithOther, merge, setTheme });
   window.VehicleDashboard = Object.freeze({ renderOverview, filteredOverviewRows });
 })();

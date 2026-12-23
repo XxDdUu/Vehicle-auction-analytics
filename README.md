@@ -262,7 +262,7 @@ Dưới đây là một số phát hiện rút ra từ 21 truy vấn OLAP chạy
 
 ### Yêu cầu
 
-- Python 3.9+
+- Python 3.10 – 3.13 (đã kiểm tra 3.13; PySpark 3.5.3 lỗi trên 3.14)
 - Java 11+ (OpenJDK 21 đã được kiểm tra)
 - PySpark 3.5.x
 
@@ -288,6 +288,9 @@ python3 -m src.main --stage etl
 
 # 4. Hoặc chỉ chạy 16 câu hỏi Business Analytics:
 python3 -m src.main --stage analytics
+
+# 5. Hoặc chỉ xuất dữ liệu Gold cho web demo (cần chạy ETL trước):
+python3 -m src.main --stage web
 ```
 
 ### Chạy OLAP CLI chuyên biệt (`olap.py`)
@@ -323,7 +326,7 @@ python3 -m src.olap --query sellingprice_vs_mmr
 
 ### Chạy Unit Tests
 
-Bộ test kiểm thử toàn diện 32 test cases (17 ETL/Cleaning tests + 15 OLAP tests):
+Bộ test gồm 39 test Python (17 ETL/Cleaning, 18 OLAP, 2 fact bổ sung, 2 xuất dữ liệu web) và 6 test JavaScript cho công cụ định giá:
 
 ```bash
 # Chạy toàn bộ test suite
@@ -331,7 +334,21 @@ python3 -m pytest tests/ -v
 
 # Hoặc chỉ chạy kiểm thử OLAP
 python3 -m pytest tests/test_olap.py -v
+
+# Kiểm thử công cụ định giá của web demo (cần Node.js 18+)
+node --test tests/valuation.test.js
 ```
+
+---
+
+## Web demo
+
+Mở `web-demo/index.html` bằng trình duyệt, không cần cài đặt hay kết nối mạng. Web dùng đủ 161.673 giao dịch xuất từ Gold Layer và có hai công cụ ứng dụng:
+
+- **Tra cứu giá xe:** ước tính giá từ 20 xe tương tự có số miles gần nhất, và đánh giá giá đang chào là rẻ, hợp lý hay đắt.
+- **So sánh người bán:** xếp hạng người bán theo chênh lệch giữa giá bán và MMR.
+
+Chi tiết trong [`web-demo/README.md`](web-demo/README.md).
 
 ---
 
@@ -391,6 +408,12 @@ reports/
 
 5. **VIN không phải khóa duy nhất:** 1,084 VIN xuất hiện nhiều lần, có thể do xe tái đấu giá hoặc lỗi dữ liệu.
 
+6. **Không so sánh tăng trưởng 2014 với 2015.** Năm 2014 gần như chỉ có tháng 12 (45,632 trên 45,809 giao dịch); năm 2015 chỉ đến ngày 06/03.
+
+7. **Quốc gia và thành phố không khớp nhau.** Mỗi thành phố đều xuất hiện ở cả 5 quốc gia (ví dụ Miami thuộc Germany), nên không dùng hai cột này để kết luận.
+
+8. **`condition` có vẻ gộp hai thang điểm** (1–5 và 11–49, không có giá trị 6–10). Web demo tách nhóm 1–5 riêng.
+
 ---
 
 ## Cấu trúc project
@@ -416,11 +439,17 @@ vehicle-auction-analytics/
 │   ├── fact_sales.py      ← Gold: Fact_Sales table
 │   ├── data_warehouse.py  ← Gold orchestrator
 │   ├── analytics.py       ← 16 business analytics queries
+│   ├── fact_additional.py ← Gold: 2 bảng fact bổ sung
+│   ├── export_web.py      ← Xuất Gold Layer cho web demo
 │   ├── olap.py            ← OLAP Engine (Roll-up, Drill-down, Slice, Dice, Pivot)
 │   └── main.py            ← Pipeline entry point
 ├── tests/
 │   ├── test_cleaning.py   ← Unit tests: Data Cleaning & Star Schema (17 test cases)
-│   └── test_olap.py       ← Unit tests: OLAP Operations (15 test cases)
+│   ├── test_olap.py       ← Unit tests: OLAP Operations (18 test cases)
+│   ├── test_additional_facts.py ← Unit tests: 2 bảng fact bổ sung
+│   ├── test_export_web.py ← Unit tests: xuất dữ liệu web
+│   └── valuation.test.js  ← Unit tests: công cụ định giá (Node.js)
+├── web-demo/              ← Giao diện web (mở index.html)
 ├── notebooks/             ← Jupyter notebooks (tùy chọn)
 ├── reports/               ← Query results + charts (auto-generated)
 │   └── olap/              ← 21 bảng kết quả OLAP dạng CSV (xem Excel)

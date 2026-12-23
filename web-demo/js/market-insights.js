@@ -3,7 +3,7 @@
   const C = window.VehicleCharts;
   let transmissionGrain = "month";
   let lastFilteredRows = [];
-  let lastContextLabel = "Toàn bộ tập dữ liệu demo";
+  let lastContextLabel = "Toàn bộ dữ liệu";
 
   function getFilters() {
     return {
@@ -21,7 +21,7 @@
     if (filters.color) parts.push(`Màu: ${filters.color}`);
     if (filters.transmission) parts.push(`Hộp số: ${filters.transmission}`);
     if (filters.from || filters.to) parts.push(`Ngày bán: ${filters.from || "..."} → ${filters.to || "..."}`);
-    return parts.length ? parts.join(" · ") : "Toàn bộ tập dữ liệu demo";
+    return parts.length ? parts.join(" · ") : "Toàn bộ dữ liệu";
   }
 
   function setStatus(type, message) {
@@ -34,6 +34,20 @@
     }
     el.className = `insights-status ${type}`;
     el.textContent = message;
+  }
+
+  const MIN_SALES_FOR_AVERAGE = 30;
+  const SCATTER_POINTS = 2000;
+
+  /* Averages over a handful of cars are noise, so small makes are left out of price rankings. */
+  function averageByMake(rows) {
+    const all = groupedStats(rows, (row) => row.make, "average");
+    const reliable = all.filter((item) => item.count >= MIN_SALES_FOR_AVERAGE);
+    return reliable.length ? reliable : all;
+  }
+  function sampleRows(rows) {
+    const step = Math.max(1, Math.ceil(rows.length / SCATTER_POINTS));
+    return rows.filter((_, index) => index % step === 0);
   }
 
   function groupedStats(rows, keyFn, metric) {
@@ -275,7 +289,7 @@
       }, {
         indexAxis: "y",
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } },
-        scales: { x: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } }, y: { grid: { display: false } } }
+        scales: { x: { ticks: { callback: C.axisMoney } }, y: { grid: { display: false } } }
       });
 
       const models = Array.from(O.group(rows, (row) => `${row.make} ${row.model}`), ([label, items]) => ({ label, count: items.length }))
@@ -289,48 +303,47 @@
         scales: { x: { ticks: { precision: 0 } }, y: { grid: { display: false } } }
       });
 
-      const averages = groupedStats(rows, (row) => row.make, "average").slice(0, 10).reverse();
+      const averages = averageByMake(rows).slice(0, 10).reverse();
       C.chart("insightAvgMake", "bar", {
         labels: averages.map((item) => item.label),
         datasets: [{ label: "Giá bán trung bình", data: averages.map((item) => item.value), backgroundColor: "#9b78e8", borderRadius: 4 }]
       }, {
         indexAxis: "y",
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } },
-        scales: { x: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } }, y: { grid: { display: false } } }
+        scales: { x: { ticks: { callback: C.axisMoney } }, y: { grid: { display: false } } }
       });
 
-      const body = groupedStats(rows, (row) => row.body, "count");
+      const body = C.topWithOther(groupedStats(rows, (row) => row.body, "count"));
       C.chart("insightBody", "doughnut", {
         labels: body.map((item) => item.label),
         datasets: [{ data: body.map((item) => item.count), backgroundColor: C.palette, borderColor: "#fff", borderWidth: 3 }]
       }, { cutout: "64%" });
 
-      const bands = ["Thấp (18–26)", "Trung bình (27–37)", "Cao (38–49)"];
-      const condition = bands.map((label) => {
+      const condition = O.conditionBands.map((label) => {
         const subset = rows.filter((row) => O.conditionBand(row) === label);
         return { label, count: subset.length, average: O.average(subset, "sellingprice") };
-      });
+      }).filter((item) => item.count && item.label !== O.conditionBands[4]);
       C.chart("insightCondition", "bar", {
         labels: condition.map((item) => item.label),
-        datasets: [{ label: "Giá bán TB", data: condition.map((item) => item.average), backgroundColor: ["#e8a958", "#4c6fff", "#16a88a"], borderRadius: 4 }]
+        datasets: [{ label: "Giá bán TB", data: condition.map((item) => item.average), backgroundColor: condition.map((item) => (item.label === O.conditionBands[0] ? "#9aa5b7" : "#4c6fff")), borderRadius: 4 }]
       }, {
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw), afterLabel: (ctx) => `${condition[ctx.dataIndex].count} giao dịch` } } },
-        scales: { y: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } } }
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw), afterLabel: (ctx) => `${O.number.format(condition[ctx.dataIndex].count)} giao dịch` } } },
+        scales: { y: { ticks: { callback: C.axisMoney } } }
       });
 
-      const sampled = rows.filter((_, index) => index % 4 === 0);
+      const sampled = sampleRows(rows);
       C.chart("insightOdometer", "scatter", {
         datasets: [{ label: "Giao dịch", data: sampled.map((row) => ({ x: row.odometer, y: row.sellingprice })), backgroundColor: "#4c6fff80", pointRadius: 3, pointHoverRadius: 5 }]
       }, {
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `${O.number.format(ctx.parsed.x)} miles · ${C.money(ctx.parsed.y)}` } } },
         scales: {
           x: { title: { display: true, text: "Odometer" }, grid: { color: "#eef1f6" }, ticks: { callback: (v) => `${O.number.format(v / 1000)}k` } },
-          y: { title: { display: true, text: "Selling price (USD)" }, ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } }
+          y: { title: { display: true, text: "Selling price (USD)" }, ticks: { callback: C.axisMoney } }
         }
       });
 
-      const pricePoints = rows.filter((_, index) => index % 4 === 0);
-      const max = Math.max(...rows.map((row) => Math.max(row.mmr, row.sellingprice)));
+      const pricePoints = sampleRows(rows);
+      const max = rows.reduce((top, row) => Math.max(top, row.mmr, row.sellingprice), 0);
       C.chart("insightMMRScatter", "scatter", {
         datasets: [
           { label: "Giao dịch", data: pricePoints.map((row) => ({ x: row.mmr, y: row.sellingprice })), backgroundColor: "#9b78e880", pointRadius: 3 },
@@ -339,8 +352,8 @@
       }, {
         plugins: { tooltip: { callbacks: { label: (ctx) => ctx.datasetIndex === 1 ? "Đường tham chiếu MMR" : `MMR ${C.money(ctx.parsed.x)} · Bán ${C.money(ctx.parsed.y)}` } } },
         scales: {
-          x: { title: { display: true, text: "MMR (USD)" }, ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } },
-          y: { title: { display: true, text: "Selling price (USD)" }, ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } }
+          x: { title: { display: true, text: "MMR (USD)" }, ticks: { callback: C.axisMoney } },
+          y: { title: { display: true, text: "Selling price (USD)" }, ticks: { callback: C.axisMoney } }
         }
       });
 
@@ -352,7 +365,7 @@
         datasets: [{ data: [above, equal, below], backgroundColor: ["#16a88a", "#9aa5b7", "#e36f73"], borderColor: "#fff", borderWidth: 3 }]
       }, {
         cutout: "66%",
-        plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${ctx.raw} giao dịch (${rows.length ? (ctx.raw / rows.length * 100).toFixed(1) : 0}%)` } } }
+        plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${O.number.format(ctx.raw)} giao dịch (${rows.length ? (ctx.raw / rows.length * 100).toFixed(1) : 0}%)` } } }
       });
     } catch (err) {
       if (grid) grid.classList.add("hidden");
@@ -457,12 +470,12 @@
         };
       },
       insightAvgMake: () => {
-        const avgs = groupedStats(rows, (r) => r.make, "average");
+        const avgs = averageByMake(rows);
         const top = avgs[0];
         const low = avgs[avgs.length - 1];
         return {
           title: "Giá bán trung bình theo hãng xe",
-          subtitle: `AVG(selling_price) · USD / giao dịch · ${esc(lastContextLabel)}`,
+          subtitle: `AVG(selling_price) · chỉ gồm hãng có từ ${MIN_SALES_FOR_AVERAGE} giao dịch · ${esc(lastContextLabel)}`,
           cards: [
             ["Hãng giá TB cao nhất", top ? top.label : "—", top ? `${C.money(top.value)} (${O.number.format(top.count)} GD)` : ""],
             ["Hãng giá TB thấp nhất", low ? low.label : "—", low ? `${C.money(low.value)} (${O.number.format(low.count)} GD)` : ""],
@@ -486,15 +499,15 @@
         };
       },
       insightCondition: () => {
-        const bands = ["Thấp (18–26)", "Trung bình (27–37)", "Cao (38–49)"].map((label) => {
+        const bands = O.conditionBands.map((label) => {
           const s = rows.filter((r) => O.conditionBand(r) === label);
           return { label, count: s.length, avg: O.average(s, "sellingprice") };
         });
         return {
           title: "So sánh giá bán theo nhóm tình trạng xe (Condition)",
-          subtitle: `AVG(selling_price) theo 3 phân hạng điểm kiểm định · ${esc(lastContextLabel)}`,
-          cards: bands.map((b) => [b.label, C.money(b.avg), `${O.number.format(b.count)} giao dịch`]),
-          explain: `Điểm tình trạng kỹ thuật (condition) có tương quan thuận rất rõ với giá bán đấu giá: xe tình trạng tốt hơn thường đạt mức giá gõ búa trung bình cao hơn.`
+          subtitle: `AVG(selling_price) theo nhóm điểm kiểm định · ${esc(lastContextLabel)}`,
+          cards: bands.filter((b) => b.count && b.label !== O.conditionBands[4]).map((b) => [b.label, C.money(b.avg), `${O.number.format(b.count)} giao dịch`]),
+          explain: `Trong thang 11–49, xe có điểm tình trạng cao hơn thường đạt giá trung bình cao hơn. Nhóm 1–5 được tách riêng vì có vẻ dùng thang điểm khác; không nên so sánh trực tiếp với các nhóm còn lại.`
         };
       },
       insightOdometer: () => {
@@ -506,7 +519,7 @@
           cards: [
             ["Xe chạy ít (< 50k)", C.money(O.average(lowOdo, "sellingprice")), `${O.number.format(lowOdo.length)} giao dịch`],
             ["Xe chạy nhiều (≥ 120k)", C.money(O.average(highOdo, "sellingprice")), `${O.number.format(highOdo.length)} giao dịch`],
-            ["Odometer trung bình", `${O.number.format(Math.round(O.average(rows, "odometer")))} mi`, "Lấy mẫu 1/4 điểm để dễ quan sát"]
+            ["Odometer trung bình", `${O.number.format(Math.round(O.average(rows, "odometer")))} mi`, `Biểu đồ lấy mẫu tối đa ${O.number.format(SCATTER_POINTS)} điểm`]
           ],
           explain: `Thể hiện xu hướng khấu hao tự nhiên theo quãng đường đã đi: chỉ số odometer càng tăng thì giá bán trung bình càng giảm. Các điểm nằm xa đám mây chính thường là xe hạng sang hoặc tình trạng đặc biệt.`
         };

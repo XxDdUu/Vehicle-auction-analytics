@@ -809,3 +809,49 @@ html[data-theme="dark"] .info-button:hover { background: #1e293b; color: #93c5fd
   .insight-modal-chart-wrap { height: 260px; }
   .insight-detail-grid { grid-template-columns: 1fr; }
 }
+
+/* Price lookup and seller comparison */
+.schema-card-title strong { overflow-wrap: anywhere; }
+.fact-extra-card .schema-card-title strong { font-size: 12px; }
+.price-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 16px; margin-bottom: 14px; }
+.price-form .olap-control { flex: 1 1 150px; }
+.price-form .olap-control select, .price-form .olap-control input { width: 100%; }
+.price-form select:disabled { opacity: .55; }
+.form-error { flex-basis: 100%; margin: 0; color: #c24444; font-size: 12px; }
+.form-error:empty { display: none; }
+.price-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.price-block { padding: 16px; margin-top: 14px; }
+.price-chart, .seller-chart { height: 320px; }
+.estimate-card, .verdict-card { display: flex; flex-direction: column; gap: 7px; padding: 18px; }
+.estimate-card small, .verdict-card small { color: #64748b; font-size: 12px; font-weight: 600; }
+.estimate-card strong, .verdict-card strong { font: 800 24px "Manrope", sans-serif; }
+.estimate-card .price-value { color: #3e61ef; font-size: 32px; }
+.estimate-card span, .verdict-card span { font-size: 13px; }
+.estimate-card p, .verdict-card p { margin: 0; color: #5d6a80; font-size: 12px; line-height: 1.6; }
+.verdict-card { border-left: 4px solid #cbd3df; }
+.verdict-card.is-good { border-left-color: #16a88a; }
+.verdict-card.is-good strong { color: #12806a; }
+.verdict-card.is-warning { border-left-color: #e19a32; }
+.verdict-card.is-warning strong { color: #a5670c; }
+.verdict-card.is-bad { border-left-color: #d95757; }
+.verdict-card.is-bad strong { color: #b94141; }
+.backtest-note { margin: 10px 0 0; color: #5d6a80; font-size: 12px; line-height: 1.6; }
+.seller-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; }
+.seller-detail { padding: 16px; overflow-x: auto; }
+.seller-detail h3 { margin: 0 0 10px; font: 700 14px "Manrope", sans-serif; }
+.selected-row { background: #edf1ff; }
+html[data-theme="dark"] .estimate-card small, html[data-theme="dark"] .verdict-card small,
+html[data-theme="dark"] .estimate-card p, html[data-theme="dark"] .verdict-card p,
+html[data-theme="dark"] .backtest-note { color: #aab7ca; }
+html[data-theme="dark"] .estimate-card .price-value { color: #a8b8ff; }
+html[data-theme="dark"] .verdict-card.is-good strong { color: #86d8b8; }
+html[data-theme="dark"] .verdict-card.is-warning strong { color: #f0c27a; }
+html[data-theme="dark"] .verdict-card.is-bad strong, html[data-theme="dark"] .form-error { color: #f0a2a3; }
+html[data-theme="dark"] .selected-row { background: #253459; }
+html[data-theme="dark"] tbody td strong { color: #e1e8f2; }
+html[data-theme="dark"] .verdict-card.is-good { border-left-color: #16a88a; }
+html[data-theme="dark"] .verdict-card.is-warning { border-left-color: #e19a32; }
+html[data-theme="dark"] .verdict-card.is-bad { border-left-color: #d95757; }
+@media (max-width: 900px) {
+  .price-cards, .seller-layout { grid-template-columns: 1fr; }
+}

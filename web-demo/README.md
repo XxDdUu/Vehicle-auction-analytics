@@ -1,42 +1,47 @@
 # Vehicle Auction Analytics — Web Demo
 
-Giao diện trình diễn tiếng Việt cho đề tài phân tích đấu giá xe bằng Apache Spark, Star Schema và OLAP. Trang chạy độc lập trong trình duyệt, không cần cài framework hoặc khởi chạy backend.
+Giao diện tiếng Việt cho kho dữ liệu đấu giá xe. Mở `index.html` bằng trình duyệt là chạy, không cần cài đặt, máy chủ hay kết nối mạng.
 
-## Chạy
+## Dữ liệu
 
-Mở `index.html` trực tiếp bằng trình duyệt. Chart.js, Lucide Icons và font web được tải từ CDN; cần kết nối Internet để hiển thị các biểu đồ và biểu tượng đầy đủ. Điều hướng, bảng dữ liệu và logic lọc vẫn chạy cục bộ.
+- `data/warehouse-data.js` chứa đủ 161.673 giao dịch, do `src/export_web.py` xuất từ Gold Layer (VIN lấy từ Silver Layer). Không sửa file này bằng tay.
+- Tạo lại sau khi chạy ETL: `python3 -m src.main --stage web`.
+- Website không gọi Spark. Spark xử lý trước; trình duyệt tính lại các phép lọc và tổng hợp trên dữ liệu đã xuất.
+- Tên hãng được viết lại cho dễ đọc (`Bmw` → `BMW`), không gộp nhóm nào.
 
-## Phạm vi dữ liệu và backend
+## Công cụ ứng dụng
 
-- Website hiện dùng **DEMO DATA — Dữ liệu minh họa** được tạo có tính xác định trong `js/demo-data.js` (384 bản ghi). Mọi chỉ số, biểu đồ, bảng và thao tác OLAP đều tính trên cùng nguồn này.
-- Dữ liệu demo không được đọc từ `sell_car1.csv` và không đại diện cho kết quả thực tế của file đó.
-- Repository cấp trên đã có pipeline PySpark, Data Warehouse và truy vấn OLAP trong `../src/`; tuy nhiên website này **chưa kết nối API/backend** và không thực thi Spark.
-- Để tích hợp sau này, thay `VehicleDemo.records` bằng adapter gọi API, giữ nguyên cấu trúc bản ghi nguồn hoặc thêm bước ánh xạ trong `js/demo-data.js`.
-- Tổng `sellingprice` là tổng giá trị giao dịch, không phải lợi nhuận. `mmr` là giá thị trường tham khảo; chênh lệch selling price với MMR không phải lợi nhuận.
-- Cột nguồn `ID` được chuẩn hóa thành `id` trong schema explorer, cùng cách hiển thị cột sau ETL.
+### Tra cứu giá xe
 
-## Chức năng
+1. Tìm xe cùng hãng, dòng, phiên bản và năm sản xuất. Nếu có dưới 10 xe thì bỏ điều kiện phiên bản, rồi mở rộng thêm 1 năm sản xuất.
+2. Lấy 20 xe có số miles gần nhất. Giá ước tính là trung vị; "khoảng thường gặp" là phân vị 10%–90%.
+3. Nếu có giá đang chào, so với các xe đó: dưới phân vị 25% là rẻ, trên 75% là hơi cao, trên 90% là đắt. Thấp hơn phân vị 10% và rẻ hơn ước tính từ 30% thì cảnh báo bất thường.
 
-- **Tổng quan:** KPI, bộ lọc năm/hãng xe, xu hướng giao dịch, Top hãng, cơ cấu kiểu dáng và bảng giao dịch gần đây.
-- **Data Warehouse:** Sơ đồ **3 bảng Fact + 4 bảng Dimension** (`Fact_Sales` ở trung tâm nối 1:N với `Dim_Date`, `Dim_Vehicle`, `Dim_Seller`, `Dim_Location`; kết nối trực tiếp với 2 bảng Fact bổ sung `Fact_Monthly_Market_Summary` và `Fact_Vehicle_Reauction`). Nhấn vào bất kỳ thẻ bảng nào để mở modal + panel chi tiết đầy đủ đối chiếu đúng theo schema thực tế trong `src/fact_sales.py`, `src/fact_additional.py` và `src/dimensions.py`.
-- **ETL Pipeline:** Chọn Bronze, Silver, Gold và OLAP để đọc mục đích, đầu vào/đầu ra, bước xử lý và công nghệ; chỉ là minh họa kiến trúc.
-- **OLAP Explorer:** Roll-up theo năm/quý/tháng; drill-down theo thời gian, xe hoặc địa lý; Slice theo một chiều; Dice với bộ lọc kết hợp; Pivot với lựa chọn hàng, cột và measure. Bảng và biểu đồ được tính lại trên dữ liệu demo.
-- **Market Insights:**
-  - Bộ lọc đồng bộ theo **Hãng xe (`make`)**, **Màu sắc (`color`)** và **Khoảng thời gian bán (`Dim_Date.sale_date`)**, kèm trạng thái loading, empty state và xử lý lỗi.
-  - **Xu hướng theo màu sắc (`Dim_Vehicle.color`):** Số lượng giao dịch sắp xếp giảm dần; tooltip hiển thị màu xe, số giao dịch và giá bán trung bình; các giá trị thiếu/rỗng/`NULL` được gom vào `Chưa xác định (Unknown)`.
-  - **Phân tích theo hộp số (`Dim_Vehicle.transmission`):** Chuẩn hóa cách viết (`automatic` → `Automatic`, `manual` → `Manual`), giữ riêng các giá trị chưa xác định (không tự gộp); gồm biểu đồ tỷ trọng và biểu đồ xu hướng theo tháng/năm dựa trên `Dim_Date.sale_date` (không dùng `manufacture_year`).
-  - **Kết hợp màu sắc & hộp số (`color × transmission`):** Biểu đồ cột nhóm so sánh số giao dịch và giá bán trung bình theo từng cặp màu sắc × loại hộp số.
-  - Các biểu đồ thị hiếu khác: Top hãng/dòng xe, giá trung bình, kiểu dáng, condition, odometer, so sánh `sellingprice` với `mmr` và tỷ lệ trên/bằng/dưới MMR.
-- **Data Explorer:** Schema 19 cột, số null của dữ liệu demo, tìm kiếm, lọc hãng, phân trang và reset.
-- **Giao diện:** Nút sáng/tối trên thanh điều hướng; lựa chọn được lưu trong trình duyệt.
+Nút **Chạy kiểm định** định giá lại 5.000 xe đã bán, ẩn mọi giao dịch cùng VIN:
+
+| | Sai lệch trung vị | Lệch ≤ 10% | Lệch ≤ 20% |
+|---|---|---|---|
+| Tra cứu giá xe | 9,4% | 52,5% | 72,5% |
+| MMR (cùng các xe đó) | 7,1% | 60,9% | 79,3% |
+
+Ước tính được 97,8% số xe. Đây là giá đấu giá bán buôn 2014–2015, không phải giá bán lẻ hiện nay, và công cụ không biết tình trạng hỏng hóc của xe.
+
+### So sánh người bán
+
+Xếp hạng theo trung vị của `(giá bán - MMR) / MMR`. Giá thấp hơn MMR không chắc là món hời: nhiều người bán đầu bảng chuyên xe cũ, xe từ thiện hoặc xe thu hồi nợ.
+
+## Các trang phân tích
+
+- **Tổng quan**, **Market Insights:** chỉ số, thị hiếu, giá so với MMR.
+- **Data Warehouse**, **ETL Pipeline:** mô tả kiến trúc.
+- **OLAP Explorer:** Roll-up, Drill-down, Slice, Dice, Pivot.
+- **Data Explorer:** schema và toàn bộ giao dịch.
 
 ## Cấu trúc
 
-- `index.html`: khung trang và nội dung các khu vực.
-- `css/styles.css`: bố cục responsive, modal Star Schema và giao diện sáng/tối.
-- `js/demo-data.js`: nguồn dữ liệu mẫu (384 bản ghi) và schema.
-- `js/data-provider.js`: lớp truy cập dữ liệu tách biệt (`VehicleDataProvider`), hỗ trợ gắn adapter API backend thực tế sau này.
-- `js/olap.js`, `js/olap-explorer.js`: phép tổng hợp, lọc và giao diện OLAP.
-- `js/dashboard.js`, `js/market-insights.js`: biểu đồ và dashboard.
-- `js/star-schema.js`, `js/etl-pipeline.js`: sơ đồ kho dữ liệu và minh họa pipeline.
-- `js/app.js`: điều hướng, Data Explorer và khởi tạo ứng dụng.
+- `js/data-source.js`: giải mã dữ liệu; `js/data-provider.js`: lớp truy cập, có thể gắn API.
+- `js/valuation.js`: thuật toán định giá và xếp hạng người bán (không phụ thuộc giao diện).
+- `js/price-lookup.js`, `js/sellers.js`: hai trang công cụ.
+- `js/olap.js`, `js/olap-explorer.js`, `js/dashboard.js`, `js/market-insights.js`, `js/trend-summary.js`: phân tích.
+- `js/star-schema.js`, `js/etl-pipeline.js`, `js/app.js`: kiến trúc, điều hướng và khởi tạo.
+- `vendor/`: Chart.js, Lucide và font chữ đóng gói sẵn, kèm giấy phép.

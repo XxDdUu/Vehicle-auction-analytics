@@ -3,8 +3,9 @@
   const C = window.VehicleCharts;
   const state = {
     tab: "rollup", rollupLevel: "year", drillDimension: "time", drillLevel: 0, drillParent: "", drillStack: [],
-    sliceDimension: "year", sliceValue: "", pivotRows: "make", pivotColumns: "saleYear", pivotMetric: "sum"
+    sliceDimension: "year", sliceValue: "2015", pivotRows: "make", pivotColumns: "saleYear", pivotMetric: "sum"
   };
+  const CHART_GROUPS = 15;
   const labels = {
     rollup: ["Roll-up", "Tổng hợp giao dịch từ cấp thời gian chi tiết lên năm, quý hoặc tháng."],
     drilldown: ["Drill-down", "Đi từ tổng quan xuống cấp chi tiết hơn trong hệ phân cấp thời gian, xe hoặc địa lý."],
@@ -17,6 +18,10 @@
   function esc(value) { return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char])); }
   function select(id, options, value, aria) { return `<label class="olap-control"><span>${aria}</span><select id="${id}" aria-label="${aria}">${selected(options, value)}</select></label>`; }
   function optionList(items, first = "Tất cả") { return [{ value: "", label: first }, ...items.map((item) => ({ value: item, label: item }))]; }
+  function mostCommon(field) {
+    const key = (row) => (field === "year" ? O.saleYear(row) : O.value(row, field));
+    return Array.from(O.group(O.records, key)).sort((a, b) => b[1].length - a[1].length)[0]?.[0] || "";
+  }
   function setResult(title, rows, columns, chartData, type = "bar", options = {}) {
     const empty = !rows.length;
     document.getElementById("olapSummary").innerHTML = `<span><strong>${esc(title)}</strong></span><span>${O.number.format(rows.length)} nhóm · ${O.number.format(rows.reduce((n, row) => n + (row.count || 0), 0))} giao dịch</span>`;
@@ -91,7 +96,7 @@
       { key: "total", title: "Tổng giá trị", render: (row) => amountCell(row.total) },
       { key: "average", title: "Giá bán TB", render: (row) => C.money(row.average) }
     ], { labels: rows.map((row) => row.label), datasets: [{ label: "Tổng giá trị giao dịch", data: rows.map((row) => row.total), backgroundColor: "#4c6fff", borderRadius: 5 }] },
-    "bar", { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } }, scales: { y: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } } } });
+    "bar", { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } }, scales: { y: { ticks: { callback: C.axisMoney } } } });
     window.VehicleTrendSummary?.renderInto("olapTrendSummary", O.records, `OLAP Roll-up (${byLabel})`);
   }
   function renderDrill() {
@@ -100,14 +105,17 @@
       : state.drillDimension === "vehicle" ? ["Hãng xe", "Dòng xe", "Phiên bản"][state.drillLevel]
         : ["Quốc gia", "Bang / khu vực", "Thành phố"][state.drillLevel];
     const canDrill = state.drillLevel < 2;
+    // Time stays chronological; other dimensions list the largest groups first.
+    if (state.drillDimension !== "time") rows.sort((a, b) => b.total - a.total);
+    const charted = rows.slice(0, CHART_GROUPS);
     const columns = [
       { key: "label", title: canDrill ? `${dimName} · chọn để drill-down` : dimName },
       { key: "count", title: "Số giao dịch", render: (row) => countCell(row.count) },
       { key: "total", title: "Tổng giá trị", render: (row) => amountCell(row.total) },
       { key: "average", title: "Giá bán TB", render: (row) => C.money(row.average) }
     ];
-    setResult(`Drill-down · ${dimName}`, rows, columns, { labels: rows.map((row) => row.label), datasets: [{ label: "Tổng giá trị", data: rows.map((row) => row.total), backgroundColor: "#16a88a", borderRadius: 5 }] },
-      "bar", { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } }, scales: { y: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } } } });
+    setResult(`Drill-down · ${dimName}`, rows, columns, { labels: charted.map((row) => row.label), datasets: [{ label: "Tổng giá trị", data: charted.map((row) => row.total), backgroundColor: "#16a88a", borderRadius: 5 }] },
+      "bar", { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } }, scales: { y: { ticks: { callback: C.axisMoney } } } });
     document.querySelectorAll("#olapBody tr").forEach((tr, index) => {
       if (!canDrill) return;
       tr.classList.add("drill-row");
@@ -145,15 +153,16 @@
     const activeValue = state.sliceValue;
     const rows = activeValue ? O.filterRows({ [field]: activeValue }) : [];
     const grouped = Array.from(O.group(rows, (row) => row.make), ([label, items]) => ({ label, count: items.length, total: O.sum(items, "sellingprice"), average: O.average(items, "sellingprice") })).sort((a, b) => b.total - a.total);
+    const charted = grouped.slice(0, CHART_GROUPS);
     setResult(activeValue ? `Slice · ${field} = ${activeValue}` : "Slice · chọn một giá trị chiều", grouped, [
       { key: "label", title: "Hãng xe" }, { key: "count", title: "Số giao dịch", render: (row) => countCell(row.count) },
       { key: "total", title: "Tổng giá trị", render: (row) => amountCell(row.total) },
       { key: "average", title: "Giá bán TB", render: (row) => C.money(row.average) }
-    ], { labels: grouped.map((row) => row.label), datasets: [{ label: "Tổng giá trị", data: grouped.map((row) => row.total), backgroundColor: "#9b78e8", borderRadius: 5 }] },
+    ], { labels: charted.map((row) => row.label), datasets: [{ label: "Tổng giá trị", data: charted.map((row) => row.total), backgroundColor: "#9b78e8", borderRadius: 5 }] },
     "bar", {
       indexAxis: "y",
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } },
-      scales: { x: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } } }
+      scales: { x: { ticks: { callback: C.axisMoney } }, y: { ticks: { autoSkip: false } } }
     });
     window.VehicleTrendSummary?.renderInto("olapTrendSummary", rows, activeValue ? `OLAP Slice · ${field} = ${activeValue}` : "OLAP Slice (chưa chọn giá trị)");
   }
@@ -168,7 +177,7 @@
       { key: "total", title: "Tổng giá trị", render: (row) => amountCell(row.total) },
       { key: "average", title: "Giá bán TB", render: (row) => C.money(row.average) }
     ], { labels: grouped.map((row) => row.label), datasets: [{ label: "Tổng giá trị", data: grouped.map((row) => row.total), borderColor: "#e19a62", backgroundColor: "rgba(225,154,98,.12)", fill: true, tension: .3 }] },
-    "line", { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } }, scales: { y: { ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` } } } });
+    "line", { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => C.money(ctx.raw) } } }, scales: { y: { ticks: { callback: C.axisMoney } } } });
     const diceCtx = Object.entries(filters).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join(", ");
     window.VehicleTrendSummary?.renderInto("olapTrendSummary", rows, diceCtx ? `OLAP Dice (${diceCtx})` : "OLAP Dice (chưa lọc)");
   }
@@ -190,7 +199,7 @@
     }));
     C.chart("olapChart", "bar", { labels: result.rows.slice(0, 12).map((row) => row.label), datasets }, {
       plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${metric === "count" ? O.number.format(ctx.raw) : C.money(ctx.raw)}` } } },
-      scales: { y: { ticks: { callback: (v) => metric === "count" ? O.number.format(v) : `$${O.number.format(v / 1000)}k` } } }
+      scales: { y: { ticks: { callback: (v) => metric === "count" ? O.number.format(v) : C.axisMoney(v) } } }
     });
     window.VehicleTrendSummary?.renderInto("olapTrendSummary", O.records, `OLAP Pivot (${rowTitle} × ${colTitle})`);
   }
@@ -216,7 +225,7 @@
       state.drillStack = [];
       render();
     });
-    onChange("sliceDimension", () => { state.sliceDimension = document.getElementById("sliceDimension").value; state.sliceValue = ""; render(); });
+    onChange("sliceDimension", () => { state.sliceDimension = document.getElementById("sliceDimension").value; state.sliceValue = mostCommon(state.sliceDimension); render(); });
     onChange("sliceValue", () => { state.sliceValue = document.getElementById("sliceValue").value; render(); });
     onChange("pivotRows", () => { state.pivotRows = document.getElementById("pivotRows").value; render(); });
     onChange("pivotColumns", () => { state.pivotColumns = document.getElementById("pivotColumns").value; render(); });

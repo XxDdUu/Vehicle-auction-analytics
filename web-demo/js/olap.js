@@ -1,5 +1,5 @@
 (function () {
-  const records = window.VehicleDemo.records;
+  const records = window.VehicleData.records;
   const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
   const number = new Intl.NumberFormat("vi-VN");
   const dimensions = {
@@ -15,22 +15,35 @@
     condition: { label: "Nhóm tình trạng", field: "conditionBand" }
   };
 
+  const conditionBands = ["Thang 1–5", "Thấp (11–26)", "Trung bình (27–37)", "Cao (38–49)", "Bất thường (> 49)"];
+
   function saleYear(row) { return Number(row.saledate.slice(0, 4)); }
   function quarter(row) { return Math.floor((Number(row.saledate.slice(5, 7)) - 1) / 3) + 1; }
   function month(row) { return Number(row.saledate.slice(5, 7)); }
   function monthLabel(row) { return `${row.saledate.slice(0, 4)}-${row.saledate.slice(5, 7)}`; }
   function conditionBand(row) {
-    if (row.condition < 27) return "Thấp (18–26)";
-    if (row.condition < 38) return "Trung bình (27–37)";
-    return "Cao (38–49)";
+    // The source mixes two scales: 1–5 and 11–49, so 1–5 is kept as its own group.
+    if (row.condition <= 5) return conditionBands[0];
+    if (row.condition < 27) return conditionBands[1];
+    if (row.condition < 38) return conditionBands[2];
+    if (row.condition <= 49) return conditionBands[3];
+    return conditionBands[4];
   }
-  function normalizeColor(raw) {
+  /* Labels repeat across many thousands of rows, so each distinct value is normalised once. */
+  function memoize(fn) {
+    const cache = new Map();
+    return (raw) => {
+      if (!cache.has(raw)) cache.set(raw, fn(raw));
+      return cache.get(raw);
+    };
+  }
+  const normalizeColor = memoize((raw) => {
     if (raw == null) return "Chưa xác định (Unknown)";
     const cleaned = String(raw).trim();
     if (!cleaned) return "Chưa xác định (Unknown)";
     return cleaned.charAt(0).toUpperCase() + cleaned.slice(1).toLowerCase();
-  }
-  function normalizeTransmission(raw) {
+  });
+  const normalizeTransmission = memoize((raw) => {
     if (raw == null) return "Chưa xác định";
     const cleaned = String(raw).trim();
     if (!cleaned) return "Chưa xác định";
@@ -38,7 +51,7 @@
     if (lower === "automatic" || lower === "auto") return "Automatic";
     if (lower === "manual") return "Manual";
     return cleaned;
-  }
+  });
   function value(row, key) {
     if (key === "saleYear") return saleYear(row);
     if (key === "saleQuarter") return `Q${quarter(row)}`;
@@ -146,7 +159,7 @@
   }
 
   window.VehicleOLAP = Object.freeze({
-    records, currency, number, dimensions, saleYear, quarter, month, monthLabel, conditionBand,
+    records, currency, number, dimensions, saleYear, quarter, month, monthLabel, conditionBand, conditionBands,
     normalizeColor, normalizeTransmission,
     value, sum, average, group, rollup, hierarchyRows, filterRows, pivot
   });

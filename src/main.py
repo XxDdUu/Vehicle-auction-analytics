@@ -34,6 +34,7 @@ from src.cleaning       import run_silver_layer
 from src.data_warehouse import build_gold_layer
 from src.analytics      import run_all_analytics
 from src.olap           import run_all_olap_queries
+from src.export_web     import run_web_export
 
 
 def main() -> None:
@@ -42,9 +43,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--stage",
-        choices=["all", "etl", "analytics", "olap"],
+        choices=["all", "etl", "analytics", "olap", "web"],
         default="all",
-        help="Pipeline stage to execute: 'all' (default), 'etl', 'analytics', or 'olap'"
+        help="Pipeline stage to execute: 'all' (default), 'etl', 'analytics', 'olap', or 'web'"
     )
     args = parser.parse_args()
 
@@ -77,20 +78,20 @@ def main() -> None:
         if args.stage in ["all", "etl"]:
             # ── Bronze Layer ──────────────────────────────────────────────────
             t0 = time.time()
-            print("\n[1/4] BRONZE LAYER — Raw ingestion")
+            print("\n[1/6] BRONZE LAYER — Raw ingestion")
             df_bronze = run_bronze_layer(spark)
             print(f"      Done in {time.time()-t0:.1f}s")
 
             # ── Silver Layer ──────────────────────────────────────────────────
             t0 = time.time()
-            print("\n[2/4] SILVER LAYER — Cleaning & validation")
+            print("\n[2/6] SILVER LAYER — Cleaning & validation")
             df_silver = run_silver_layer(spark, df_bronze)
             df_silver.cache()
             print(f"      Done in {time.time()-t0:.1f}s")
 
             # ── Gold Layer ────────────────────────────────────────────────────
             t0 = time.time()
-            print("\n[3/4] GOLD LAYER — Star Schema")
+            print("\n[3/6] GOLD LAYER — Star Schema")
             dim_date, dim_vehicle, dim_seller, dim_location, fact_sales = \
                 build_gold_layer(spark, df_silver)
             dim_date.cache()
@@ -103,7 +104,7 @@ def main() -> None:
         if args.stage in ["all", "analytics"]:
             # ── Analytics ─────────────────────────────────────────────────────
             t0 = time.time()
-            print("\n[4/5] ANALYTICS — 16 Business Queries")
+            print("\n[4/6] ANALYTICS — 16 Business Queries")
             if fact_sales is None:
                 dim_date = spark.read.parquet(config.GOLD_DIM_DATE)
                 dim_vehicle = spark.read.parquet(config.GOLD_DIM_VEHICLE)
@@ -120,8 +121,15 @@ def main() -> None:
         if args.stage in ["all", "olap"]:
             # ── OLAP Processing ───────────────────────────────────────────────
             t0 = time.time()
-            print("\n[5/5] OLAP ENGINE — Multi-Dimensional Analysis (Spark SQL)")
+            print("\n[5/6] OLAP ENGINE — Multi-Dimensional Analysis (Spark SQL)")
             run_all_olap_queries(spark, export_csv=True)
+            print(f"      Done in {time.time()-t0:.1f}s")
+
+        if args.stage in ["all", "web"]:
+            # ── Web Demo Export ───────────────────────────────────────────────
+            t0 = time.time()
+            print("\n[6/6] WEB EXPORT — Gold Layer → web-demo/data")
+            run_web_export(spark)
             print(f"      Done in {time.time()-t0:.1f}s")
 
     finally:
