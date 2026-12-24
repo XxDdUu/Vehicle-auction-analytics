@@ -1247,6 +1247,113 @@ def analyze_vehicle_reauctions(spark: SparkSession, limit: int = 20) -> DataFram
     return spark.sql(query)
 
 
+def rollup_monthly_market_from_fact(spark: SparkSession) -> DataFrame:
+    """
+    Roll-up bảng Aggregate Fact `fact_monthly_market_summary` từ cấp (tháng × hãng) lên cấp tháng.
+    """
+    query = """
+        SELECT
+            sale_month,
+            COUNT(DISTINCT make) AS active_makes,
+            SUM(total_sales_count) AS total_sales_count,
+            ROUND(SUM(total_transaction_value), 2) AS total_transaction_value,
+            ROUND(SUM(total_transaction_value) / NULLIF(SUM(total_sales_count), 0), 2) AS weighted_avg_selling_price,
+            ROUND(SUM(avg_mmr * total_sales_count) / NULLIF(SUM(total_sales_count), 0), 2) AS weighted_avg_mmr,
+            ROUND(SUM(pct_above_mmr * total_sales_count) / NULLIF(SUM(total_sales_count), 0), 2) AS weighted_pct_above_mmr
+        FROM fact_monthly_market_summary
+        GROUP BY sale_month
+        ORDER BY sale_month
+    """
+    return spark.sql(query)
+
+
+def slice_monthly_market_summary(
+    spark: SparkSession,
+    sale_month: Optional[str] = None,
+    make: Optional[str] = None,
+    limit: int = 30,
+) -> DataFrame:
+    """
+    Slice/Dice trên bảng `fact_monthly_market_summary` theo tháng bán và/hoặc hãng xe.
+    """
+    df = spark.table("fact_monthly_market_summary")
+    if sale_month:
+        df = df.filter(F.col("sale_month") == sale_month)
+    if make:
+        df = df.filter(F.lower(F.col("make")) == make.strip().lower())
+    return df.orderBy(F.desc("total_transaction_value")).limit(int(limit))
+
+
+def pivot_monthly_market_make_by_month(spark: SparkSession, limit_makes: int = 10) -> DataFrame:
+    """
+    Pivot trên `fact_monthly_market_summary`: Top N hãng xe (hàng) × tháng bán (cột) theo tổng giá trị giao dịch.
+    """
+    top_makes_rows = (
+        spark.table("fact_monthly_market_summary")
+        .groupBy("make")
+        .agg(F.sum("total_transaction_value").alias("total_val"))
+        .orderBy(F.desc("total_val"))
+        .limit(int(limit_makes))
+        .select("make")
+        .collect()
+    )
+    top_makes = [r["make"] for r in top_makes_rows]
+    if not top_makes:
+        return spark.createDataFrame([], "make STRING")
+
+    return (
+        spark.table("fact_monthly_market_summary")
+        .filter(F.col("make").isin(top_makes))
+        .groupBy("make")
+        .pivot("sale_month")
+        .agg(F.round(F.sum("total_transaction_value"), 2))
+        .orderBy("make")
+    )
+
+
+def analyze_reauction_summary_by_make(spark: SparkSession, limit: int = 15) -> DataFrame:
+    """
+    Roll-up bảng `fact_vehicle_reauction` theo hãng xe: số VIN đấu giá lại, số ngày TB giữa các lần,
+    biến động giá (price_delta) và tỷ lệ xe bán giá cao hơn lần đầu.
+    """
+    query = f"""
+        SELECT
+            make,
+            COUNT(*) AS reauctioned_vins,
+            ROUND(AVG(auction_count), 2) AS avg_auction_count,
+            ROUND(AVG(days_between_auctions), 1) AS avg_days_between,
+            ROUND(AVG(price_delta), 2) AS avg_price_delta,
+            ROUND(AVG(odometer_delta), 1) AS avg_odometer_delta,
+            SUM(CASE WHEN price_delta > 0 THEN 1 ELSE 0 END) AS price_increased_count,
+            SUM(CASE WHEN price_delta < 0 THEN 1 ELSE 0 END) AS price_decreased_count,
+            ROUND(SUM(CASE WHEN price_delta > 0 THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) AS pct_price_increased
+        FROM fact_vehicle_reauction
+        GROUP BY make
+        ORDER BY reauctioned_vins DESC
+        LIMIT {int(limit)}
+    """
+    return spark.sql(query)
+
+
+def slice_vehicle_reauctions(
+    spark: SparkSession,
+    make: Optional[str] = None,
+    price_direction: Optional[str] = None,
+    limit: int = 30,
+) -> DataFrame:
+    """
+    Slice trên bảng `fact_vehicle_reauction` theo hãng xe và/hoặc chiều biến động giá ('up' / 'down').
+    """
+    df = spark.table("fact_vehicle_reauction")
+    if make:
+        df = df.filter(F.lower(F.col("make")) == make.strip().lower())
+    if price_direction == "up":
+        df = df.filter(F.col("price_delta") > 0)
+    elif price_direction == "down":
+        df = df.filter(F.col("price_delta") < 0)
+    return df.orderBy(F.desc("auction_count"), F.desc(F.abs(F.col("price_delta")))).limit(int(limit))
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # 8. Export Utilities & Full Execution
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1437,10 +1544,22 @@ def run_all_olap_queries(spark: SparkSession, export_csv: bool = True) -> Dict[s
         print_olap_preview(adv12, "F12. Monthly Market Summary (Aggregate Fact)")
         results["monthly_market_summary"] = adv12
 
+        adv12_rollup = rollup_monthly_market_from_fact(spark)
+        print_olap_preview(adv12_rollup, "F12b. Roll-up Monthly Market from Aggregate Fact")
+        results["monthly_market_rollup"] = adv12_rollup
+
+        adv12_pivot = pivot_monthly_market_make_by_month(spark, limit_makes=10)
+        print_olap_preview(adv12_pivot, "F12c. Pivot Top 10 Makes × Month (from Aggregate Fact)")
+        results["monthly_market_pivot"] = adv12_pivot
+
     if "fact_vehicle_reauction" in spark.catalog.listTables() or spark.catalog.tableExists("fact_vehicle_reauction"):
         adv13 = analyze_vehicle_reauctions(spark, limit=20)
         print_olap_preview(adv13, "F13. Vehicle Re-auctions (Repeated VIN Snapshot Fact)")
         results["vehicle_reauctions"] = adv13
+
+        adv13_make = analyze_reauction_summary_by_make(spark, limit=15)
+        print_olap_preview(adv13_make, "F13b. Re-auction Summary by Make (Snapshot Fact Roll-up)")
+        results["reauction_summary_by_make"] = adv13_make
 
     if export_csv:
         print("\n" + "─" * 78)
@@ -1517,6 +1636,11 @@ def main() -> None:
                 "sellingprice_vs_mmr": analyze_sellingprice_vs_mmr,
                 "body_style_market_share": analyze_body_style_market_share,
                 "annual_make_ranking": rank_makes_by_year_window,
+                "monthly_market_summary": analyze_monthly_market_summary_from_fact,
+                "monthly_market_rollup": rollup_monthly_market_from_fact,
+                "monthly_market_pivot": pivot_monthly_market_make_by_month,
+                "vehicle_reauctions": analyze_vehicle_reauctions,
+                "reauction_summary_by_make": analyze_reauction_summary_by_make,
             }
             if args.query not in query_map:
                 print(f"Unknown query '{args.query}'. Available: {list(query_map.keys())}")

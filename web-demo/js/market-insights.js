@@ -1,9 +1,16 @@
 (function () {
   const O = window.VehicleOLAP;
   const C = window.VehicleCharts;
+  let marketTimeGrain = "month";
   let transmissionGrain = "month";
   let lastFilteredRows = [];
   let lastContextLabel = "Toàn bộ dữ liệu";
+
+  function periodKey(row, grain) {
+    if (grain === "year") return String(O.saleYear(row));
+    if (grain === "quarter") return `${O.saleYear(row)}-Q${O.quarter(row)}`;
+    return O.monthLabel(row);
+  }
 
   function getFilters() {
     return {
@@ -85,6 +92,145 @@
     });
     select.innerHTML = `<option value="">Tất cả hộp số</option>${trans.map((t) => `<option value="${t}">${t}</option>`).join("")}`;
     if (trans.includes(current)) select.value = current;
+  }
+
+  function renderMarketTimeTrend(rows) {
+    const validRows = rows.filter((row) => typeof row.saledate === "string" && /^\d{4}-\d{2}-\d{2}/.test(row.saledate));
+    const grouped = Array.from(O.group(validRows, (row) => periodKey(row, marketTimeGrain)), ([period, items]) => {
+      const aboveCount = items.filter((r) => Number(r.sellingprice) > Number(r.mmr)).length;
+      return {
+        period,
+        count: items.length,
+        totalValue: O.sum(items, "sellingprice"),
+        avgPrice: O.average(items, "sellingprice"),
+        avgMmr: O.average(items, "mmr"),
+        pctAbove: items.length ? (aboveCount / items.length) * 100 : 0
+      };
+    }).sort((a, b) => a.period.localeCompare(b.period));
+
+    C.chart("insightMarketTimeTrend", "bar", {
+      labels: grouped.map((g) => g.period),
+      datasets: [
+        {
+          type: "bar",
+          label: "Số lượng giao dịch",
+          data: grouped.map((g) => g.count),
+          backgroundColor: "rgba(76, 111, 255, 0.72)",
+          borderRadius: 4,
+          maxBarThickness: 36,
+          yAxisID: "yCount",
+          order: 2
+        },
+        {
+          type: "line",
+          label: "Giá bán TB (selling_price)",
+          data: grouped.map((g) => Math.round(g.avgPrice)),
+          borderColor: "#16a88a",
+          backgroundColor: "#16a88a",
+          tension: 0.3,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          borderWidth: 2.5,
+          yAxisID: "yPrice",
+          order: 1
+        },
+        {
+          type: "line",
+          label: "Giá tham chiếu TB (MMR)",
+          data: grouped.map((g) => Math.round(g.avgMmr)),
+          borderColor: "#f59e0b",
+          backgroundColor: "#f59e0b",
+          borderDash: [5, 4],
+          tension: 0.3,
+          pointRadius: 2.5,
+          pointHoverRadius: 5,
+          borderWidth: 2,
+          yAxisID: "yPrice",
+          order: 1
+        }
+      ]
+    }, {
+      plugins: {
+        legend: { display: true, position: "bottom" },
+        tooltip: {
+          callbacks: {
+            title: (items) => {
+              const gLabel = marketTimeGrain === "year" ? "Năm bán" : marketTimeGrain === "quarter" ? "Quý bán" : "Tháng bán";
+              return `${gLabel} (Dim_Date.sale_date): ${items[0].label}`;
+            },
+            label: (ctx) => {
+              if (ctx.datasetIndex === 0) return `Số giao dịch: ${O.number.format(ctx.raw)}`;
+              return `${ctx.dataset.label}: ${C.money(ctx.raw)}`;
+            },
+            afterBody: (items) => {
+              const item = grouped[items[0].dataIndex];
+              if (!item) return [];
+              return [
+                `Tổng giá trị giao dịch: ${C.money(item.totalValue)}`,
+                `Tỷ lệ bán > MMR: ${item.pctAbove.toFixed(1)}%`
+              ];
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        yCount: {
+          type: "linear",
+          position: "left",
+          beginAtZero: true,
+          ticks: { precision: 0 },
+          title: { display: true, text: "Số giao dịch" }
+        },
+        yPrice: {
+          type: "linear",
+          position: "right",
+          grid: { drawOnChartArea: false },
+          ticks: { callback: (v) => `$${O.number.format(v / 1000)}k` },
+          title: { display: true, text: "Giá TB (USD)" }
+        }
+      }
+    });
+  }
+
+  function renderColorTimeTrend(rows) {
+    const validRows = rows.filter((row) => typeof row.saledate === "string" && /^\d{4}-\d{2}-\d{2}/.test(row.saledate));
+    const topColors = groupedStats(validRows, (row) => O.normalizeColor(row.color), "count")
+      .slice(0, 5)
+      .map((item) => item.label);
+    const periods = Array.from(new Set(validRows.map((row) => periodKey(row, marketTimeGrain)))).sort((a, b) => a.localeCompare(b));
+    const lineColors = ["#4c6fff", "#16a88a", "#f59e0b", "#ec4899", "#8b5cf6"];
+
+    const datasets = topColors.map((colorName, idx) => {
+      const stroke = lineColors[idx % lineColors.length];
+      const byPeriod = O.group(validRows.filter((r) => O.normalizeColor(r.color) === colorName), (row) => periodKey(row, marketTimeGrain));
+      return {
+        label: colorName,
+        data: periods.map((p) => (byPeriod.get(p) || []).length),
+        borderColor: stroke,
+        backgroundColor: stroke,
+        tension: 0.3,
+        pointRadius: 2.5,
+        pointHoverRadius: 5,
+        borderWidth: 2
+      };
+    });
+
+    C.chart("insightColorTimeTrend", "line", { labels: periods, datasets }, {
+      plugins: {
+        legend: { display: true, position: "bottom" },
+        tooltip: {
+          callbacks: {
+            title: (items) => `Kỳ bán (sale_date): ${items[0].label}`,
+            label: (ctx) => `${ctx.dataset.label}: ${O.number.format(ctx.raw)} giao dịch`
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { maxRotation: 45, autoSkip: true } },
+        y: { beginAtZero: true, ticks: { precision: 0 } }
+      }
+    });
   }
 
   function renderColorTrend(rows) {
@@ -277,7 +423,9 @@
       if (empty) empty.classList.add("hidden");
       if (grid) grid.classList.remove("hidden");
 
+      renderMarketTimeTrend(rows);
       renderColorTrend(rows);
+      renderColorTimeTrend(rows);
       renderTransmissionShare(rows);
       renderTransmissionTrend(rows);
       renderColorTransmission(rows);
@@ -380,6 +528,46 @@
     const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     const specs = {
+      insightMarketTimeTrend: () => {
+        const valid = rows.filter((r) => typeof r.saledate === "string" && /^\d{4}-\d{2}-\d{2}/.test(r.saledate));
+        const byPeriod = Array.from(O.group(valid, (r) => periodKey(r, marketTimeGrain)), ([p, items]) => ({
+          p,
+          count: items.length,
+          avgPrice: O.average(items, "sellingprice"),
+          avgMmr: O.average(items, "mmr"),
+          total: O.sum(items, "sellingprice")
+        })).sort((a, b) => a.p.localeCompare(b.p));
+        const peak = byPeriod.slice().sort((a, b) => b.count - a.count)[0];
+        const first = byPeriod[0];
+        const last = byPeriod[byPeriod.length - 1];
+        const priceDelta = first && last ? last.avgPrice - first.avgPrice : 0;
+        const gLabel = marketTimeGrain === "year" ? "năm" : marketTimeGrain === "quarter" ? "quý" : "tháng";
+        return {
+          title: `Xu hướng thị trường theo ${gLabel} bán`,
+          subtitle: `Sản lượng giao dịch & Giá bán TB vs MMR (Dim_Date.sale_date) · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Kỳ cao điểm sản lượng", peak ? peak.p : "—", peak ? `${O.number.format(peak.count)} GD · ${C.money(peak.total)}` : ""],
+            ["Biến động giá bán TB", first && last ? `${priceDelta >= 0 ? "+" : ""}${C.money(priceDelta)}` : "—", first && last ? `${first.p} (${C.money(first.avgPrice)}) → ${last.p} (${C.money(last.avgPrice)})` : ""],
+            ["Số kỳ quan sát", `${byPeriod.length} ${gLabel}`, `Tổng ${O.number.format(valid.length)} giao dịch hợp lệ`]
+          ],
+          explain: `Biểu đồ kết hợp giữa cột sản lượng giao dịch (SUM(sales_count)) và hai đường giá trung bình (AVG(selling_price) so với AVG(mmr)) theo trục thời gian thực tế Dim_Date.sale_date, giúp theo dõi đồng thời thanh khoản thị trường và xu hướng định giá.`
+        };
+      },
+      insightColorTimeTrend: () => {
+        const valid = rows.filter((r) => typeof r.saledate === "string" && /^\d{4}-\d{2}-\d{2}/.test(r.saledate));
+        const topColors = groupedStats(valid, (r) => O.normalizeColor(r.color), "count").slice(0, 5);
+        const periods = Array.from(new Set(valid.map((r) => periodKey(r, marketTimeGrain)))).sort((a, b) => a.localeCompare(b));
+        return {
+          title: "Xu hướng Top 5 màu sắc theo thời gian",
+          subtitle: `Theo dõi biến động thị hiếu màu ngoại thất · ${esc(lastContextLabel)}`,
+          cards: [
+            ["Màu dẫn đầu", topColors[0] ? topColors[0].label : "—", topColors[0] ? `${O.number.format(topColors[0].count)} giao dịch` : ""],
+            ["Màu đứng thứ 2", topColors[1] ? topColors[1].label : "—", topColors[1] ? `${O.number.format(topColors[1].count)} giao dịch` : ""],
+            ["Chuỗi thời gian", `${periods.length} kỳ`, periods.length ? `${periods[0]} → ${periods[periods.length - 1]}` : "—"]
+          ],
+          explain: `Theo dõi sự thay đổi số lượng giao dịch của 5 màu xe phổ biến nhất qua từng kỳ bán (Dim_Date.sale_date), hỗ trợ nhận diện màu sắc giữ nhịp thanh khoản ổn định hay biến động theo mùa.`
+        };
+      },
       insightColors: () => {
         const list = groupedStats(rows, (r) => O.normalizeColor(r.color), "count");
         const top = list[0];
@@ -628,8 +816,15 @@
     });
     document.querySelectorAll(".grain-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        transmissionGrain = btn.dataset.grain || "month";
-        document.querySelectorAll(".grain-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        const switchGroup = btn.closest(".grain-switch");
+        const target = switchGroup?.dataset.target || "transmission";
+        const grain = btn.dataset.grain || "month";
+        if (target === "market") {
+          marketTimeGrain = grain;
+        } else {
+          transmissionGrain = grain;
+        }
+        switchGroup?.querySelectorAll(".grain-btn").forEach((b) => b.classList.toggle("active", b === btn));
         render();
       });
     });

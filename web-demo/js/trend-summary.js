@@ -73,7 +73,7 @@
           first,
           last,
           peak,
-          text: `Theo Dim_Date.sale_date (${first.period} → ${last.period}, ${byMonth.length} tháng có dữ liệu), giao dịch tập trung nhiều nhất vào ${peak.period} (${O.number.format(peak.count)} xe, ${(peak.count / datedRows.length * 100).toFixed(1)}%). Dữ liệu các tháng không đầy đủ nên không dùng để kết luận xu hướng tăng/giảm.`
+          text: `Theo Dim_Date.sale_date (${first.period} → ${last.period}, ${byMonth.length} tháng có dữ liệu), giao dịch tập trung nhiều nhất vào ${peak.period} (${O.number.format(peak.count)} xe, ${(peak.count / datedRows.length * 100).toFixed(1)}%, giá bán TB ${C.money(peak.avgPrice)}). Dữ liệu các tháng không đầy đủ nên không dùng để kết luận xu hướng tăng/giảm.`
         };
       } else if (byMonth.length === 1) {
         timeSummary = {

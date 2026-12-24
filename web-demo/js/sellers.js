@@ -10,6 +10,7 @@
   let ranking = null;
   let page = 0;
   let selected = "";
+  let activeIndex = -1;
 
   const sorters = {
     cheap: (a, b) => a.medianDiffPct - b.medianDiffPct,
@@ -79,11 +80,110 @@
     renderDetail();
   }
 
+  function dropdownRows() {
+    const minimum = Number($("sellerMin").value);
+    const search = $("sellerSearch").value.trim().toLowerCase();
+    return ranking
+      .filter((item) => item.count >= minimum && (!search || item.seller.toLowerCase().includes(search)))
+      .sort((a, b) => sorters[$("sellerSort").value](a, b) || b.count - a.count);
+  }
+
+  function renderDropdown(open = false) {
+    ranking = ranking || V.sellerRanking(O.records);
+    const list = $("sellerDropdown");
+    const input = $("sellerSearch");
+    if (!list || !input) return;
+
+    const matches = dropdownRows().slice(0, 60);
+    const hasFilter = Boolean(input.value.trim());
+    const clearItem = hasFilter
+      ? `<li class="seller-option seller-option-clear" role="option" data-value=""><span>Tất cả người bán</span><small>Xóa lọc</small></li>`
+      : "";
+    const itemsHtml = matches.length
+      ? matches.map((item) => `<li class="seller-option${item.seller === selected ? " is-active" : ""}" role="option" data-value="${esc(item.seller)}"><span>${esc(item.seller)}</span><small>${O.number.format(item.count)} xe · ${pct(item.medianDiffPct)}</small></li>`).join("")
+      : `<li class="seller-option-empty">Không tìm thấy người bán phù hợp</li>`;
+
+    list.innerHTML = clearItem + itemsHtml;
+    activeIndex = -1;
+    if (open) {
+      list.classList.remove("hidden");
+      input.setAttribute("aria-expanded", "true");
+    }
+  }
+
+  function closeDropdown() {
+    const list = $("sellerDropdown");
+    const input = $("sellerSearch");
+    if (list) list.classList.add("hidden");
+    if (input) input.setAttribute("aria-expanded", "false");
+    activeIndex = -1;
+  }
+
+  function pickSeller(name) {
+    const input = $("sellerSearch");
+    if (input) input.value = name;
+    selected = name;
+    page = 0;
+    closeDropdown();
+    render();
+  }
+
   function init() {
     const restart = () => { page = 0; render(); };
-    $("sellerMin").addEventListener("change", restart);
-    $("sellerSort").addEventListener("change", restart);
-    $("sellerSearch").addEventListener("input", restart);
+    const input = $("sellerSearch");
+    const dropdown = $("sellerDropdown");
+    const toggleBtn = $("sellerDropdownBtn");
+
+    $("sellerMin").addEventListener("change", () => { restart(); if (!dropdown?.classList.contains("hidden")) renderDropdown(true); });
+    $("sellerSort").addEventListener("change", () => { restart(); if (!dropdown?.classList.contains("hidden")) renderDropdown(true); });
+    input.addEventListener("focus", () => renderDropdown(true));
+    input.addEventListener("input", () => {
+      if (!input.value.trim()) selected = "";
+      renderDropdown(true);
+      restart();
+    });
+    input.addEventListener("keydown", (event) => {
+      const options = Array.from(dropdown?.querySelectorAll(".seller-option[data-value]") || []);
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        if (dropdown?.classList.contains("hidden")) renderDropdown(true);
+        const list = Array.from(dropdown?.querySelectorAll(".seller-option[data-value]") || []);
+        if (!list.length) return;
+        activeIndex = (activeIndex + 1) % list.length;
+        list.forEach((el, idx) => el.classList.toggle("is-active", idx === activeIndex));
+        list[activeIndex].scrollIntoView({ block: "nearest" });
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!options.length) return;
+        activeIndex = activeIndex <= 0 ? options.length - 1 : activeIndex - 1;
+        options.forEach((el, idx) => el.classList.toggle("is-active", idx === activeIndex));
+        options[activeIndex].scrollIntoView({ block: "nearest" });
+      } else if (event.key === "Enter" && activeIndex >= 0 && options[activeIndex]) {
+        event.preventDefault();
+        pickSeller(options[activeIndex].dataset.value || "");
+      } else if (event.key === "Escape") {
+        closeDropdown();
+      }
+    });
+    toggleBtn?.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (dropdown?.classList.contains("hidden")) {
+        renderDropdown(true);
+        input.focus();
+      } else {
+        closeDropdown();
+      }
+    });
+    dropdown?.addEventListener("mousedown", (event) => {
+      const opt = event.target.closest(".seller-option[data-value]");
+      if (!opt) return;
+      event.preventDefault();
+      pickSeller(opt.dataset.value || "");
+    });
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest("#sellerCombobox")) closeDropdown();
+    });
+
     $("sellerPrev").addEventListener("click", () => { page -= 1; render(); });
     $("sellerNext").addEventListener("click", () => { page += 1; render(); });
     $("sellerRows").addEventListener("click", choose);

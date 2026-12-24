@@ -33,7 +33,7 @@
         <button class="nav-link" data-page="sellers"><i data-lucide="store"></i><span>So sánh người bán</span></button>
         <button class="nav-link" data-page="warehouse"><i data-lucide="database"></i><span>Data Warehouse</span></button>
         <button class="nav-link" data-page="pipeline"><i data-lucide="workflow"></i><span>ETL Pipeline</span></button>
-        <button class="nav-link" data-page="olap"><i data-lucide="chart-no-axes-combined"></i><span>OLAP Explorer</span><span class="nav-badge">5</span></button>
+        <button class="nav-link" data-page="olap"><i data-lucide="chart-no-axes-combined"></i><span>OLAP Explorer</span><span class="nav-badge">7</span></button>
         <button class="nav-link" data-page="insights"><i data-lucide="lightbulb"></i><span>Market Insights</span></button>
         <button class="nav-link" data-page="explorer"><i data-lucide="table-2"></i><span>Data Explorer</span></button>
       </nav>
@@ -126,7 +126,16 @@
           <div class="panel price-form">
             <label class="olap-control"><span>Số giao dịch tối thiểu</span><select id="sellerMin"><option value="30">Từ 30</option><option value="100" selected>Từ 100</option><option value="500">Từ 500</option><option value="1000">Từ 1.000</option></select></label>
             <label class="olap-control"><span>Xếp hạng theo</span><select id="sellerSort"><option value="cheap">Rẻ hơn MMR nhiều nhất</option><option value="high">Cao hơn MMR nhiều nhất</option><option value="count">Nhiều giao dịch nhất</option><option value="total">Tổng giá trị lớn nhất</option></select></label>
-            <label class="olap-control"><span>Tìm người bán</span><input id="sellerSearch" type="search" placeholder="VD: ford motor credit"></label>
+            <label class="olap-control seller-search-control">
+              <span>Tìm người bán</span>
+              <div class="seller-combobox" id="sellerCombobox">
+                <div class="seller-combobox-input-wrap">
+                  <input id="sellerSearch" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="sellerDropdown" placeholder="Chọn hoặc nhập tên người bán...">
+                  <button type="button" class="seller-dropdown-btn" id="sellerDropdownBtn" aria-label="Mở danh sách người bán" tabindex="-1"><i data-lucide="chevron-down"></i></button>
+                </div>
+                <ul class="seller-dropdown hidden" id="sellerDropdown" role="listbox" aria-label="Danh sách người bán"></ul>
+              </div>
+            </label>
           </div>
           <div class="seller-layout">
             <article class="panel chart-panel"><div class="panel-heading"><div><h2>10 người bán đầu bảng</h2><p>Chênh lệch trung vị giữa giá bán và MMR</p></div><span class="chart-unit">%</span></div><div class="chart-wrap seller-chart"><canvas id="sellerChart"></canvas></div></article>
@@ -178,7 +187,7 @@
         <section class="page" id="page-olap" data-title="OLAP Explorer">
           <div class="page-heading"><div><div class="eyebrow">INTERACTIVE ANALYTICS</div><h1>OLAP Explorer</h1><p>Khám phá cùng một tập dữ liệu bằng năm thao tác phân tích.</p></div><span class="demo-pill"><span></span> TÍNH TRÊN 161.673 GIAO DỊCH</span></div>
           <div class="olap-tabs" role="tablist" aria-label="Thao tác OLAP">
-            <button class="olap-tab active" role="tab" data-olap="rollup">Roll-up</button><button class="olap-tab" role="tab" data-olap="drilldown">Drill-down</button><button class="olap-tab" role="tab" data-olap="slice">Slice</button><button class="olap-tab" role="tab" data-olap="dice">Dice</button><button class="olap-tab" role="tab" data-olap="pivot">Pivot</button>
+            <button class="olap-tab active" role="tab" data-olap="rollup">Roll-up</button><button class="olap-tab" role="tab" data-olap="drilldown">Drill-down</button><button class="olap-tab" role="tab" data-olap="slice">Slice</button><button class="olap-tab" role="tab" data-olap="dice">Dice</button><button class="olap-tab" role="tab" data-olap="pivot">Pivot</button><button class="olap-tab" role="tab" data-olap="monthly_summary">Fact 2: Tổng hợp tháng</button><button class="olap-tab" role="tab" data-olap="reauction">Fact 3: Đấu giá lại</button>
           </div>
           <article class="panel olap-workspace">
             <div class="olap-toolbar" id="olapControls"></div>
@@ -211,9 +220,11 @@
           </div>
           <div id="insightsTrendSummary"></div>
           <div class="insights-grid" id="insightsGrid">
+            <article class="panel chart-panel span-2"><div class="panel-heading"><div><h2>Xu hướng thị trường theo thời gian</h2><p>Sản lượng giao dịch &amp; Giá bán TB vs MMR · Dim_Date.sale_date</p></div><div class="heading-actions"><div class="grain-switch" data-target="market" role="group" aria-label="Chu kỳ thời gian thị trường"><button type="button" class="grain-btn active" data-grain="month">Tháng</button><button type="button" class="grain-btn" data-grain="quarter">Quý</button><button type="button" class="grain-btn" data-grain="year">Năm</button></div><button class="info-button" data-chart="insightMarketTimeTrend" title="Xem phóng to & chi tiết xu hướng thị trường theo thời gian"><i data-lucide="info"></i></button></div></div><div class="chart-wrap medium"><canvas id="insightMarketTimeTrend"></canvas></div></article>
             <article class="panel chart-panel"><div class="panel-heading"><div><h2>Xu hướng theo màu sắc</h2><p>Dim_Vehicle.color · sắp xếp giảm dần</p></div><button class="info-button" data-chart="insightColors" title="Xem phóng to & chi tiết biểu đồ màu sắc"><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightColors"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Xu hướng màu sắc theo thời gian</h2><p>Top 5 màu · Dựa trên Dim_Date.sale_date</p></div><button class="info-button" data-chart="insightColorTimeTrend" title="Xem phóng to & chi tiết xu hướng màu sắc theo thời gian"><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightColorTimeTrend"></canvas></div></article>
             <article class="panel chart-panel"><div class="panel-heading"><div><h2>Doanh số theo hộp số</h2><p>Dim_Vehicle.transmission · đã chuẩn hóa</p></div><button class="info-button" data-chart="insightTransmissionShare" title="Xem phóng to & chi tiết biểu đồ hộp số"><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightTransmissionShare"></canvas></div></article>
-            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Xu hướng hộp số theo thời gian</h2><p>Dựa trên Dim_Date.sale_date</p></div><div class="heading-actions"><div class="grain-switch" role="group" aria-label="Chu kỳ thời gian hộp số"><button type="button" class="grain-btn active" data-grain="month">Tháng</button><button type="button" class="grain-btn" data-grain="year">Năm</button></div><button class="info-button" data-chart="insightTransmissionTrend" title="Xem phóng to & chi tiết xu hướng hộp số"><i data-lucide="info"></i></button></div></div><div class="chart-wrap medium"><canvas id="insightTransmissionTrend"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h2>Xu hướng hộp số theo thời gian</h2><p>Dựa trên Dim_Date.sale_date</p></div><div class="heading-actions"><div class="grain-switch" data-target="transmission" role="group" aria-label="Chu kỳ thời gian hộp số"><button type="button" class="grain-btn active" data-grain="month">Tháng</button><button type="button" class="grain-btn" data-grain="year">Năm</button></div><button class="info-button" data-chart="insightTransmissionTrend" title="Xem phóng to & chi tiết xu hướng hộp số"><i data-lucide="info"></i></button></div></div><div class="chart-wrap medium"><canvas id="insightTransmissionTrend"></canvas></div></article>
             <article class="panel chart-panel span-2"><div class="panel-heading"><div><h2>Kết hợp màu sắc &amp; hộp số</h2><p>So sánh cột nhóm theo Dim_Vehicle.color × Dim_Vehicle.transmission</p></div><button class="info-button" data-chart="insightColorTransmission" title="Xem phóng to & chi tiết màu sắc × hộp số"><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightColorTransmission"></canvas></div></article>
             <article class="panel chart-panel"><div class="panel-heading"><div><h2>Top 10 hãng xe</h2><p>Tổng giá trị giao dịch · USD</p></div><button class="info-button" data-chart="insightTopMakes" title="Xem phóng to & chi tiết Top 10 hãng xe"><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightTopMakes"></canvas></div></article>
             <article class="panel chart-panel"><div class="panel-heading"><div><h2>Top 10 dòng xe</h2><p>Số giao dịch</p></div><button class="info-button" data-chart="insightModels" title="Xem phóng to & chi tiết Top 10 dòng xe"><i data-lucide="info"></i></button></div><div class="chart-wrap medium"><canvas id="insightModels"></canvas></div></article>

@@ -855,3 +855,23 @@ html[data-theme="dark"] .verdict-card.is-bad { border-left-color: #d95757; }
 @media (max-width: 900px) {
   .price-cards, .seller-layout { grid-template-columns: 1fr; }
 }
+
+.seller-search-control { min-width: 240px; }
+.seller-combobox { position: relative; }
+.seller-combobox-input-wrap { position: relative; display: flex; align-items: center; }
+.seller-combobox-input-wrap input { width: 100%; padding-right: 30px; }
+.seller-dropdown-btn { position: absolute; right: 4px; display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border: 0; background: transparent; color: #718097; border-radius: 4px; cursor: pointer; }
+.seller-dropdown-btn:hover { background: #edf0f4; color: #263143; }
+.seller-dropdown-btn svg { width: 14px; height: 14px; }
+.seller-dropdown { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 40; max-height: 260px; margin: 0; padding: 4px; list-style: none; overflow-y: auto; background: #fff; border: 1px solid #d5dce7; border-radius: 8px; box-shadow: 0 12px 28px #1f2e4a1f; }
+.seller-dropdown.hidden { display: none; }
+.seller-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 6px; font-size: 11px; color: #263143; cursor: pointer; }
+.seller-option:hover, .seller-option.is-active { background: #eef2ff; color: #3d5ee2; }
+.seller-option small { color: #718097; font-size: 10px; white-space: nowrap; }
+.seller-option-clear { font-weight: 600; color: #4c6fff; border-bottom: 1px solid #edf0f4; margin-bottom: 2px; border-radius: 6px 6px 0 0; }
+.seller-option-empty { padding: 9px; font-size: 11px; color: #718097; text-align: center; }
+html[data-theme="dark"] .seller-dropdown { background: var(--surface); border-color: var(--line); box-shadow: 0 12px 28px #00000055; }
+html[data-theme="dark"] .seller-option { color: var(--ink); }
+html[data-theme="dark"] .seller-option:hover, html[data-theme="dark"] .seller-option.is-active { background: #26334d; color: #91a4ff; }
+html[data-theme="dark"] .seller-option-clear { border-bottom-color: var(--line); }
+html[data-theme="dark"] .seller-dropdown-btn:hover { background: #26334d; color: var(--ink); }

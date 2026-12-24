@@ -3,7 +3,9 @@
   const C = window.VehicleCharts;
   const state = {
     tab: "rollup", rollupLevel: "year", drillDimension: "time", drillLevel: 0, drillParent: "", drillStack: [],
-    sliceDimension: "year", sliceValue: "2015", pivotRows: "make", pivotColumns: "saleYear", pivotMetric: "sum"
+    sliceDimension: "year", sliceValue: "2015", pivotRows: "make", pivotColumns: "saleYear", pivotMetric: "sum",
+    msMonth: "", msMake: "", msSort: "totalValue",
+    raMake: "", raMode: "byMake", raDirection: ""
   };
   const CHART_GROUPS = 15;
   const labels = {
@@ -11,7 +13,9 @@
     drilldown: ["Drill-down", "Đi từ tổng quan xuống cấp chi tiết hơn trong hệ phân cấp thời gian, xe hoặc địa lý."],
     slice: ["Slice", "Cắt khối dữ liệu theo một giá trị duy nhất của một chiều phân tích."],
     dice: ["Dice", "Lọc đồng thời nhiều chiều để tạo một lát cắt con của khối dữ liệu."],
-    pivot: ["Pivot", "Xoay chiều hàng / cột để so sánh measure giữa các nhóm."]
+    pivot: ["Pivot", "Xoay chiều hàng / cột để so sánh measure giữa các nhóm."],
+    monthly_summary: ["Fact_Monthly_Market_Summary (Aggregate Fact)", "Truy vấn bảng tổng hợp theo tháng × hãng xe: sản lượng, tổng giá trị giao dịch, giá TB, MMR TB và tỷ lệ bán > MMR."],
+    reauction: ["Fact_Vehicle_Reauction (Snapshot Fact)", "Phân tích các xe (VIN) xuất hiện đấu giá từ 2 lần trở lên: số ngày giữa các lần, biến động giá và số km."]
   };
   const distinct = (field) => Array.from(new Set(O.records.map((row) => row[field]).filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b)));
   const selected = (list, value) => list.map((item) => `<option value="${esc(item.value)}" ${item.value === value ? "selected" : ""}>${esc(item.label)}</option>`).join("");
@@ -72,6 +76,29 @@
         `<label class="olap-control"><span>Giá bán từ (USD)</span><input id="diceMin" type="number" min="0" placeholder="0" value="${esc(filters.minPrice || "")}"></label><label class="olap-control"><span>Đến (USD)</span><input id="diceMax" type="number" min="0" placeholder="Không giới hạn" value="${esc(filters.maxPrice || "")}"></label>` +
         `<label class="olap-control"><span>Condition tối thiểu</span><input id="diceCondition" type="number" min="1" max="49" placeholder="Không lọc" value="${esc(filters.minCondition || "")}"></label>`;
       return `${html}<button class="button primary" id="applyDice"><i data-lucide="list-filter"></i> Apply Filters</button><button class="button secondary" id="resetDice"><i data-lucide="rotate-ccw"></i> Reset</button>`;
+    }
+    if (state.tab === "monthly_summary") {
+      const months = Array.from(new Set(O.records.filter((r) => /^\d{4}-\d{2}/.test(r.saledate || "")).map((r) => O.monthLabel(r)))).sort();
+      return select("msMonth", optionList(months, "Tất cả tháng"), state.msMonth, "Tháng bán") +
+        select("msMake", optionList(distinct("make"), "Tất cả hãng"), state.msMake, "Hãng xe") +
+        select("msSort", [
+          { value: "totalValue", label: "Tổng giá trị giao dịch" },
+          { value: "count", label: "Số giao dịch" },
+          { value: "pctAbove", label: "Tỷ lệ > MMR (%)" },
+          { value: "avgPrice", label: "Giá bán trung bình" }
+        ], state.msSort, "Sắp xếp theo");
+    }
+    if (state.tab === "reauction") {
+      return select("raMode", [
+        { value: "byMake", label: "Tổng hợp theo hãng xe" },
+        { value: "byVin", label: "Chi tiết từng xe (VIN)" }
+      ], state.raMode, "Chế độ xem") +
+        select("raMake", optionList(distinct("make"), "Tất cả hãng"), state.raMake, "Hãng xe") +
+        select("raDirection", [
+          { value: "", label: "Tất cả biến động" },
+          { value: "up", label: "Tăng giá (price_delta > 0)" },
+          { value: "down", label: "Giảm giá (price_delta < 0)" }
+        ], state.raDirection, "Biến động giá");
     }
     return select("pivotRows", [
       { value: "make", label: "Hãng xe" }, { value: "color", label: "Màu sắc" }, { value: "transmission", label: "Hộp số" },
@@ -203,6 +230,178 @@
     });
     window.VehicleTrendSummary?.renderInto("olapTrendSummary", O.records, `OLAP Pivot (${rowTitle} × ${colTitle})`);
   }
+  function renderMonthlySummary() {
+    const dated = O.records.filter((r) => typeof r.saledate === "string" && /^\d{4}-\d{2}/.test(r.saledate));
+    const filtered = dated.filter((r) =>
+      (!state.msMonth || O.monthLabel(r) === state.msMonth) &&
+      (!state.msMake || r.make === state.msMake)
+    );
+    const rows = Array.from(O.group(filtered, (r) => `${O.monthLabel(r)}|||${r.make || "Unknown"}`), ([key, items]) => {
+      const [saleMonth, make] = key.split("|||");
+      const totalValue = O.sum(items, "sellingprice");
+      const avgPrice = O.average(items, "sellingprice");
+      const avgMmr = O.average(items, "mmr");
+      const aboveCount = items.filter((x) => Number(x.sellingprice) > Number(x.mmr)).length;
+      return {
+        label: `${saleMonth} · ${make}`,
+        saleMonth,
+        make,
+        count: items.length,
+        totalValue,
+        avgPrice,
+        avgMmr,
+        avgDiff: avgPrice - avgMmr,
+        pctAbove: items.length ? (aboveCount / items.length) * 100 : 0
+      };
+    }).sort((a, b) => b[state.msSort] - a[state.msSort]);
+
+    const top = rows.slice(0, CHART_GROUPS);
+    const metricVal = (r) => r[state.msSort];
+    const isMoney = state.msSort === "totalValue" || state.msSort === "avgPrice";
+    const isPct = state.msSort === "pctAbove";
+
+    setResult(`Fact_Monthly_Market_Summary (${state.msMonth || "Tất cả tháng"} · ${state.msMake || "Tất cả hãng"})`, rows.slice(0, 60), [
+      { title: "Tháng bán", key: "saleMonth" },
+      { title: "Hãng xe", render: (r) => `<strong>${esc(r.make)}</strong>` },
+      { title: "Số GD", render: (r) => countCell(r.count) },
+      { title: "Tổng giá trị", render: (r) => amountCell(r.totalValue) },
+      { title: "Giá bán TB", render: (r) => C.money(r.avgPrice) },
+      { title: "MMR TB", render: (r) => C.money(r.avgMmr) },
+      { title: "Chênh lệch TB", render: (r) => `<span class="status ${r.avgDiff >= 0 ? "positive" : "negative"}">${r.avgDiff >= 0 ? "+" : ""}${C.money(r.avgDiff)}</span>` },
+      { title: "% > MMR", render: (r) => `${r.pctAbove.toFixed(1)}%` }
+    ], {
+      labels: top.map((r) => r.label),
+      datasets: [{
+        label: state.msSort,
+        data: top.map(metricVal),
+        backgroundColor: "#4c6fff",
+        borderRadius: 4,
+        maxBarThickness: 30
+      }]
+    }, "bar", {
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => isMoney ? C.money(ctx.raw) : isPct ? `${Number(ctx.raw).toFixed(1)}%` : `${O.number.format(ctx.raw)} giao dịch`
+          }
+        }
+      },
+      scales: {
+        y: {
+          ticks: {
+            callback: (v) => isMoney ? C.axisMoney(v) : isPct ? `${v}%` : O.number.format(v)
+          }
+        }
+      }
+    });
+    window.VehicleTrendSummary?.renderInto("olapTrendSummary", filtered, "Fact_Monthly_Market_Summary");
+  }
+
+  function buildReauctionRecords() {
+    const byVin = O.group(O.records.filter((r) => r.vin && String(r.vin).trim().length >= 8), (r) => String(r.vin).trim().toUpperCase());
+    const result = [];
+    byVin.forEach((items, vin) => {
+      if (items.length < 2) return;
+      const sorted = items.slice().sort((a, b) => String(a.saledate || "").localeCompare(String(b.saledate || "")));
+      const first = sorted[0];
+      const last = sorted[sorted.length - 1];
+      const d1 = Date.parse(first.saledate);
+      const d2 = Date.parse(last.saledate);
+      const daysBetween = Number.isFinite(d1) && Number.isFinite(d2) ? Math.max(0, Math.round((d2 - d1) / 86400000)) : 0;
+      const priceDelta = (Number(last.sellingprice) || 0) - (Number(first.sellingprice) || 0);
+      const odoDelta = (Number(last.odometer) || 0) - (Number(first.odometer) || 0);
+      result.push({
+        vin,
+        make: last.make || first.make || "Unknown",
+        model: last.model || first.model || "Unknown",
+        auctionCount: sorted.length,
+        firstDate: String(first.saledate || "").slice(0, 10),
+        lastDate: String(last.saledate || "").slice(0, 10),
+        daysBetween,
+        firstPrice: Number(first.sellingprice) || 0,
+        lastPrice: Number(last.sellingprice) || 0,
+        priceDelta,
+        odoDelta,
+        count: sorted.length
+      });
+    });
+    return result;
+  }
+
+  function renderReauction() {
+    const allReauctions = buildReauctionRecords();
+    const filtered = allReauctions.filter((r) =>
+      (!state.raMake || r.make === state.raMake) &&
+      (!state.raDirection || (state.raDirection === "up" ? r.priceDelta > 0 : r.priceDelta < 0))
+    );
+
+    if (state.raMode === "byMake") {
+      const grouped = Array.from(O.group(filtered, (r) => r.make), ([make, items]) => {
+        const upCount = items.filter((x) => x.priceDelta > 0).length;
+        return {
+          make,
+          vins: items.length,
+          count: items.reduce((s, x) => s + x.auctionCount, 0),
+          avgDays: items.reduce((s, x) => s + x.daysBetween, 0) / items.length,
+          avgPriceDelta: items.reduce((s, x) => s + x.priceDelta, 0) / items.length,
+          avgOdoDelta: items.reduce((s, x) => s + x.odoDelta, 0) / items.length,
+          pctUp: (upCount / items.length) * 100
+        };
+      }).sort((a, b) => b.vins - a.vins);
+
+      const top = grouped.slice(0, CHART_GROUPS);
+      setResult(`Fact_Vehicle_Reauction · Tổng hợp theo hãng (${filtered.length} VIN đấu giá lại)`, grouped, [
+        { title: "Hãng xe", render: (r) => `<strong>${esc(r.make)}</strong>` },
+        { title: "Số VIN đấu giá lại", render: (r) => countCell(r.vins) },
+        { title: "Tổng lượt đấu giá", render: (r) => countCell(r.count) },
+        { title: "Số ngày TB giữa 2 lần", render: (r) => `${r.avgDays.toFixed(1)} ngày` },
+        { title: "Biến động giá TB", render: (r) => `<span class="status ${r.avgPriceDelta >= 0 ? "positive" : "negative"}">${r.avgPriceDelta >= 0 ? "+" : ""}${C.money(r.avgPriceDelta)}</span>` },
+        { title: "Chênh lệch km TB", render: (r) => `${O.number.format(Math.round(r.avgOdoDelta))} mi` },
+        { title: "Tỷ lệ tăng giá", render: (r) => `${r.pctUp.toFixed(1)}%` }
+      ], {
+        labels: top.map((r) => r.make),
+        datasets: [{
+          label: "Biến động giá TB (price_delta)",
+          data: top.map((r) => Math.round(r.avgPriceDelta)),
+          backgroundColor: top.map((r) => (r.avgPriceDelta >= 0 ? "#16a88a" : "#e36f73")),
+          borderRadius: 4,
+          maxBarThickness: 30
+        }]
+      }, "bar", {
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `${ctx.raw >= 0 ? "+" : ""}${C.money(ctx.raw)}` } } },
+        scales: { y: { ticks: { callback: C.axisMoney } } }
+      });
+    } else {
+      const sorted = filtered.slice().sort((a, b) => b.auctionCount - a.auctionCount || Math.abs(b.priceDelta) - Math.abs(a.priceDelta));
+      const top = sorted.slice(0, CHART_GROUPS);
+      setResult(`Fact_Vehicle_Reauction · Chi tiết VIN (${filtered.length} VIN)`, sorted.slice(0, 60), [
+        { title: "VIN", render: (r) => `<code>${esc(r.vin)}</code>` },
+        { title: "Xe", render: (r) => `<strong>${esc(r.make)} ${esc(r.model)}</strong>` },
+        { title: "Số lần", render: (r) => countCell(r.auctionCount) },
+        { title: "Ngày đầu → cuối", render: (r) => `${esc(r.firstDate)} → ${esc(r.lastDate)}` },
+        { title: "Khoảng cách", render: (r) => `${r.daysBetween} ngày` },
+        { title: "Giá đầu → cuối", render: (r) => `${C.money(r.firstPrice)} → ${C.money(r.lastPrice)}` },
+        { title: "Chênh lệch giá", render: (r) => `<span class="status ${r.priceDelta >= 0 ? "positive" : "negative"}">${r.priceDelta >= 0 ? "+" : ""}${C.money(r.priceDelta)}</span>` },
+        { title: "Chênh lệch miles", render: (r) => `${O.number.format(r.odoDelta)} mi` }
+      ], {
+        labels: top.map((r) => `${r.make} ${r.model} (${r.vin.slice(-5)})`),
+        datasets: [{
+          label: "Chênh lệch giá (price_delta)",
+          data: top.map((r) => r.priceDelta),
+          backgroundColor: top.map((r) => (r.priceDelta >= 0 ? "#16a88a" : "#e36f73")),
+          borderRadius: 4,
+          maxBarThickness: 28
+        }]
+      }, "bar", {
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `${ctx.raw >= 0 ? "+" : ""}${C.money(ctx.raw)}` } } },
+        scales: { y: { ticks: { callback: C.axisMoney } } }
+      });
+    }
+    const matchingRows = O.records.filter((r) => (!state.raMake || r.make === state.raMake));
+    window.VehicleTrendSummary?.renderInto("olapTrendSummary", matchingRows, "Fact_Vehicle_Reauction");
+  }
+
   function render() {
     const [title, description] = labels[state.tab];
     document.getElementById("olapControls").innerHTML = controlsMarkup();
@@ -213,6 +412,8 @@
     if (state.tab === "slice") renderSlice();
     if (state.tab === "dice") renderDice();
     if (state.tab === "pivot") renderPivot();
+    if (state.tab === "monthly_summary") renderMonthlySummary();
+    if (state.tab === "reauction") renderReauction();
     bindControls();
   }
   function bindControls() {
@@ -230,6 +431,12 @@
     onChange("pivotRows", () => { state.pivotRows = document.getElementById("pivotRows").value; render(); });
     onChange("pivotColumns", () => { state.pivotColumns = document.getElementById("pivotColumns").value; render(); });
     onChange("pivotMetric", () => { state.pivotMetric = document.getElementById("pivotMetric").value; render(); });
+    onChange("msMonth", () => { state.msMonth = document.getElementById("msMonth").value; render(); });
+    onChange("msMake", () => { state.msMake = document.getElementById("msMake").value; render(); });
+    onChange("msSort", () => { state.msSort = document.getElementById("msSort").value; render(); });
+    onChange("raMode", () => { state.raMode = document.getElementById("raMode").value; render(); });
+    onChange("raMake", () => { state.raMake = document.getElementById("raMake").value; render(); });
+    onChange("raDirection", () => { state.raDirection = document.getElementById("raDirection").value; render(); });
     document.getElementById("drillBack")?.addEventListener("click", () => {
       const previous = state.drillStack.pop();
       if (previous) { state.drillLevel = previous.level; state.drillParent = previous.parent; }
