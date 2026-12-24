@@ -100,6 +100,7 @@
   }
 
   let advisorInitialized = false;
+  let advisorRole = "buyer";
   function escHtml(v) {
     return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
@@ -139,6 +140,21 @@
 
     fillAdvisorModels();
 
+    document.getElementById("advisorRoleSwitch")?.addEventListener("click", (e) => {
+      const btn = e.target.closest(".grain-btn[data-role]");
+      if (!btn) return;
+      advisorRole = btn.dataset.role || "buyer";
+      document.querySelectorAll("#advisorRoleSwitch .grain-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      const isSeller = advisorRole === "seller";
+      const title = document.getElementById("advisorTitle");
+      const sub = document.getElementById("advisorSubtitle");
+      const budgetLbl = document.getElementById("recBudgetLabel");
+      if (title) title.textContent = isSeller ? "Gợi ý định giá & thị trường cho Người bán" : "Gợi ý xe & người bán theo nhu cầu";
+      if (sub) sub.textContent = isSeller ? "Nhập thông tin xe bạn muốn bán và giá kỳ vọng để xem mức giá đề xuất, bang bán được giá và giao dịch tham khảo." : "Nhập ngân sách, hãng xe, dòng xe, màu sắc hoặc hộp số để hệ thống gợi ý lựa chọn phù hợp nhất.";
+      if (budgetLbl) budgetLbl.textContent = isSeller ? "Giá kỳ vọng muốn bán (USD)" : "Ngân sách tối đa (USD)";
+      renderBuyerAdvisor();
+    });
+
     makeSel.addEventListener("change", () => { fillAdvisorModels(); renderBuyerAdvisor(); });
     ["recModel", "recColor", "recTransmission"].forEach((id) => {
       document.getElementById(id)?.addEventListener("change", renderBuyerAdvisor);
@@ -175,6 +191,11 @@
 
     if (!base.length) {
       out.innerHTML = `<div class="advisor-empty">Không có giao dịch nào khớp hoàn toàn với tổ hợp hãng / dòng / màu sắc / hộp số đã chọn. Hãy nới bớt một tiêu chí để xem gợi ý.</div>`;
+      return;
+    }
+
+    if (advisorRole === "seller") {
+      renderSellerAdvisor(out, base, budget);
       return;
     }
 
@@ -240,6 +261,82 @@
                 <td><strong>${money(r.sellingprice)}</strong></td>
                 <td><span class="status ${cls}">${diff >= 0 ? "+" : ""}${diff.toFixed(1)}%</span></td>
                 <td>${escHtml(r.seller)} <small>${escHtml(r.state)}</small></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  function renderSellerAdvisor(out, base, askingPrice) {
+    const prices = base.map((r) => Number(r.sellingprice)).sort((a, b) => a - b);
+    const p50 = quantileSorted(prices, 0.5);
+    const q25 = quantileSorted(prices, 0.25);
+    const q75 = quantileSorted(prices, 0.75);
+    const p90 = quantileSorted(prices, 0.9);
+    const avgMmr = O.average(base, "mmr");
+    const validMmr = base.filter((r) => Number(r.mmr) > 0);
+    const aboveMmrCount = validMmr.filter((r) => Number(r.sellingprice) > Number(r.mmr)).length;
+    const pctAbove = validMmr.length ? (aboveMmrCount / validMmr.length) * 100 : 0;
+
+    let priceAdvice = `Giá đề xuất sát thị trường: <b>${money(q25)} – ${money(q75)}</b> (trung vị <b>${money(p50)}</b>).`;
+    if (askingPrice) {
+      const diffPct = p50 ? ((askingPrice - p50) / p50) * 100 : 0;
+      const diffText = `${diffPct >= 0 ? "+" : ""}${diffPct.toFixed(1)}% so với trung vị`;
+      if (askingPrice < q25) priceAdvice = `Giá kỳ vọng <b>${money(askingPrice)}</b> (${diffText}) đang <b>thấp hơn nhóm phổ biến</b> → dễ chốt nhanh nhưng có thể bán hớ.`;
+      else if (askingPrice <= q75) priceAdvice = `Giá kỳ vọng <b>${money(askingPrice)}</b> (${diffText}) nằm trong <b>vùng giá hợp lý (Q1–Q3)</b> → cân bằng tốt giữa tốc độ bán và giá thu về.`;
+      else if (askingPrice <= p90) priceAdvice = `Giá kỳ vọng <b>${money(askingPrice)}</b> (${diffText}) ở <b>nhóm giá cao (Q3–P90)</b> → khả thi nếu xe có tình trạng (condition) cao và odometer thấp.`;
+      else priceAdvice = `Giá kỳ vọng <b>${money(askingPrice)}</b> (${diffText}) <b>vượt P90 (${money(p90)})</b> → khó khớp lệnh trên sàn đấu giá, nên cân nhắc đặt giá sàn thấp hơn.`;
+    }
+
+    const minStateCount = base.length >= 100 ? 5 : 1;
+    const topStates = Array.from(O.group(base, (r) => r.state || "Unknown"), ([state, items]) => {
+      const mmrItems = items.filter((x) => Number(x.mmr) > 0);
+      const avgDiffPct = mmrItems.length ? mmrItems.reduce((s, x) => s + ((x.sellingprice - x.mmr) / x.mmr) * 100, 0) / mmrItems.length : 0;
+      return { state, count: items.length, avgPrice: O.average(items, "sellingprice"), avgDiffPct };
+    }).filter((s) => s.count >= minStateCount).sort((a, b) => b.avgDiffPct - a.avgDiffPct || b.avgPrice - a.avgPrice).slice(0, 3);
+
+    const topMonths = Array.from(O.group(base.filter((r) => /^\d{4}-\d{2}/.test(r.saledate || "")), (r) => O.monthLabel(r)), ([m, items]) => ({
+      m, count: items.length, avgPrice: O.average(items, "sellingprice")
+    })).sort((a, b) => b.avgPrice - a.avgPrice).slice(0, 3);
+
+    const topComparableSales = base.slice().sort((a, b) => {
+      const diffA = a.mmr > 0 ? (a.sellingprice - a.mmr) / a.mmr : 0;
+      const diffB = b.mmr > 0 ? (b.sellingprice - b.mmr) / b.mmr : 0;
+      return diffB - diffA || b.sellingprice - a.sellingprice;
+    }).slice(0, 6);
+
+    out.innerHTML = `
+      <div class="advisor-summary-grid">
+        <div class="advisor-box">
+          <small>ĐỊNH GIÁ ĐỀ XUẤT (${O.number.format(base.length)} XE TƯƠNG ĐỒNG)</small>
+          <strong>Trung vị ${money(p50)} · MMR TB ${money(avgMmr)}</strong>
+          <span>${priceAdvice} Tỷ lệ bán &gt; MMR: <b>${pctAbove.toFixed(1)}%</b>.</span>
+        </div>
+        <div class="advisor-box">
+          <small>BANG / KHU VỰC BÁN ĐƯỢC GIÁ TỐT NHẤT</small>
+          ${topStates.length ? `<ul class="buyer-q-list">${topStates.map((s) => `<li><strong>${escHtml(s.state)}</strong>: TB ${money(s.avgPrice)} (${s.avgDiffPct >= 0 ? "+" : ""}${s.avgDiffPct.toFixed(1)}% vs MMR · ${O.number.format(s.count)} xe)</li>`).join("")}</ul>` : `<span>Chưa đủ dữ liệu khu vực</span>`}
+        </div>
+        <div class="advisor-box">
+          <small>THỜI ĐIỂM GIÁ BÁN TB CAO NHẤT</small>
+          ${topMonths.length ? `<ul class="buyer-q-list">${topMonths.map((t) => `<li><strong>${escHtml(t.m)}</strong>: TB ${money(t.avgPrice)} (${O.number.format(t.count)} giao dịch)</li>`).join("")}</ul>` : `<span>Chưa đủ dữ liệu ngày bán</span>`}
+        </div>
+      </div>
+      <div class="table-scroll advisor-table-wrap">
+        <table>
+          <thead><tr><th>Giao dịch bán giá tốt tham khảo</th><th>Màu · Hộp số</th><th>Miles</th><th>Tình trạng</th><th>Giá bán</th><th>Chênh vs MMR</th><th>Bang · Ngày bán</th></tr></thead>
+          <tbody>
+            ${topComparableSales.map((r) => {
+              const diff = r.mmr > 0 ? ((r.sellingprice - r.mmr) / r.mmr) * 100 : 0;
+              const cls = diff > 0 ? "positive" : diff < 0 ? "negative" : "neutral";
+              return `<tr>
+                <td><strong>${r.year} ${escHtml(r.make)} ${escHtml(r.model)}</strong><small>${escHtml(r.trim)}</small></td>
+                <td>${escHtml(O.normalizeColor(r.color))} · ${escHtml(O.normalizeTransmission(r.transmission))}</td>
+                <td>${O.number.format(r.odometer)} mi</td>
+                <td>${r.condition}</td>
+                <td><strong>${money(r.sellingprice)}</strong></td>
+                <td><span class="status ${cls}">${diff >= 0 ? "+" : ""}${diff.toFixed(1)}%</span></td>
+                <td>${escHtml(r.state)} <small>${escHtml(r.saledate)}</small></td>
               </tr>`;
             }).join("")}
           </tbody>

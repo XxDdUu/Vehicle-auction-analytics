@@ -402,10 +402,77 @@
     window.VehicleTrendSummary?.renderInto("olapTrendSummary", matchingRows, "Fact_Vehicle_Reauction");
   }
 
+  function buildSqlPreview() {
+    if (state.tab === "rollup") {
+      const groupCols = state.rollupLevel === "year" ? "d.year" : state.rollupLevel === "quarter" ? "d.year, d.quarter" : "d.year, d.quarter, d.month, d.month_name";
+      return `SELECT ${groupCols},\n       SUM(f.sales_count) AS transaction_count,\n       ROUND(SUM(f.selling_price), 2) AS total_transaction_value,\n       ROUND(AVG(f.selling_price), 2) AS avg_selling_price\nFROM fact_sales f\nJOIN dim_date d ON f.date_key = d.date_key\nWHERE d.date_key != -1\nGROUP BY ${groupCols}\nORDER BY ${groupCols};`;
+    }
+    if (state.tab === "drilldown") {
+      if (state.drillDimension === "time") {
+        const where = state.drillLevel === 1 && state.drillParent ? `\nWHERE d.year = ${state.drillParent}` : state.drillLevel === 2 && state.drillParent ? `\nWHERE CONCAT(d.year, '-Q', d.quarter) = '${state.drillParent}'` : "";
+        const col = state.drillLevel === 0 ? "d.year" : state.drillLevel === 1 ? "d.quarter" : "d.month, d.month_name";
+        return `SELECT ${col}, SUM(f.sales_count) AS transaction_count, ROUND(SUM(f.selling_price), 2) AS total_value\nFROM fact_sales f\nJOIN dim_date d ON f.date_key = d.date_key${where}\nGROUP BY ${col}\nORDER BY ${col};`;
+      }
+      if (state.drillDimension === "vehicle") {
+        const parts = (state.drillParent || "").split(" / ");
+        const where = state.drillLevel === 1 && parts[0] ? `\nWHERE v.make = '${parts[0]}'` : state.drillLevel === 2 && parts[1] ? `\nWHERE v.make = '${parts[0]}' AND v.model = '${parts[1]}'` : "";
+        const col = state.drillLevel === 0 ? "v.make" : state.drillLevel === 1 ? "v.model" : "v.trim, v.body";
+        return `SELECT ${col}, SUM(f.sales_count) AS transaction_count, ROUND(AVG(f.selling_price), 2) AS avg_price\nFROM fact_sales f\nJOIN dim_vehicle v ON f.vehicle_key = v.vehicle_key${where}\nGROUP BY ${col}\nORDER BY transaction_count DESC;`;
+      }
+      const parts = (state.drillParent || "").split(" / ");
+      const where = state.drillLevel === 1 && parts[0] ? `\nWHERE l.country = '${parts[0]}'` : state.drillLevel === 2 && parts[1] ? `\nWHERE l.country = '${parts[0]}' AND l.state = '${parts[1]}'` : "";
+      const col = state.drillLevel === 0 ? "l.country" : state.drillLevel === 1 ? "l.state" : "l.location";
+      return `SELECT ${col}, SUM(f.sales_count) AS transaction_count, ROUND(SUM(f.selling_price), 2) AS total_value\nFROM fact_sales f\nJOIN dim_location l ON f.location_key = l.location_key${where}\nGROUP BY ${col}\nORDER BY total_value DESC;`;
+    }
+    if (state.tab === "slice") {
+      const colMap = { year: "sale_year", make: "make", color: "color", transmission: "transmission", state: "state", seller: "seller_name" };
+      const col = colMap[state.sliceDimension] || state.sliceDimension;
+      const val = state.sliceDimension === "year" ? (state.sliceValue || "2015") : `'${state.sliceValue || ""}'`;
+      return `SELECT sale_year, make, model, state, COUNT(*) AS transaction_count,\n       ROUND(SUM(selling_price), 2) AS total_transaction_value\nFROM v_sales_star\nWHERE ${col} = ${val}\nGROUP BY sale_year, make, model, state\nORDER BY total_transaction_value DESC;`;
+    }
+    if (state.tab === "dice") {
+      const f = window.VehicleDiceFilters || {};
+      const conds = [];
+      if (f.from) conds.push(`sale_date >= DATE '${f.from}'`);
+      if (f.to) conds.push(`sale_date <= DATE '${f.to}'`);
+      if (f.make) conds.push(`make = '${f.make}'`);
+      if (f.body) conds.push(`body = '${f.body}'`);
+      if (f.state) conds.push(`state = '${f.state}'`);
+      if (f.minPrice) conds.push(`selling_price >= ${Number(f.minPrice)}`);
+      if (f.maxPrice) conds.push(`selling_price <= ${Number(f.maxPrice)}`);
+      if (f.minCondition) conds.push(`condition >= ${Number(f.minCondition)}`);
+      const where = conds.length ? `\nWHERE ${conds.join("\n  AND ")}` : "";
+      return `SELECT sale_date, make, model, body, state, condition, odometer, mmr, selling_price\nFROM v_sales_star${where}\nORDER BY selling_price DESC\nLIMIT 50;`;
+    }
+    if (state.tab === "pivot") {
+      const agg = state.pivotMetric === "sum" ? 'F.round(F.sum("selling_price"), 2)' : state.pivotMetric === "count" ? 'F.sum("sales_count")' : 'F.round(F.avg("selling_price"), 2)';
+      return `# PySpark DataFrame API\nspark.table("v_sales_star")\n    .groupBy("${state.pivotRows}")\n    .pivot("${state.pivotColumns}")\n    .agg(${agg})\n    .orderBy("${state.pivotRows}")`;
+    }
+    if (state.tab === "monthly_summary") {
+      const conds = [];
+      if (state.msMonth) conds.push(`sale_month = '${state.msMonth}'`);
+      if (state.msMake) conds.push(`make = '${state.msMake}'`);
+      const where = conds.length ? `\nWHERE ${conds.join(" AND ")}` : "";
+      const orderCol = { totalValue: "total_transaction_value", count: "total_sales_count", pctAbove: "pct_above_mmr", avgPrice: "avg_selling_price" }[state.msSort] || "total_transaction_value";
+      return `SELECT sale_month, make, total_sales_count, total_transaction_value,\n       avg_selling_price, avg_mmr, avg_price_difference, pct_above_mmr\nFROM fact_monthly_market_summary${where}\nORDER BY ${orderCol} DESC\nLIMIT 60;`;
+    }
+    const raConds = [];
+    if (state.raMake) raConds.push(`make = '${state.raMake}'`);
+    if (state.raDirection === "up") raConds.push(`price_delta > 0`);
+    if (state.raDirection === "down") raConds.push(`price_delta < 0`);
+    const raWhere = raConds.length ? `\nWHERE ${raConds.join(" AND ")}` : "";
+    if (state.raMode === "byMake") {
+      return `SELECT make, COUNT(*) AS reauctioned_vins, SUM(auction_count) AS total_auctions,\n       ROUND(AVG(days_between_auctions), 1) AS avg_days_between,\n       ROUND(AVG(price_delta), 2) AS avg_price_delta,\n       ROUND(AVG(odometer_delta), 1) AS avg_odometer_delta,\n       ROUND(SUM(CASE WHEN price_delta > 0 THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) AS pct_price_increased\nFROM fact_vehicle_reauction${raWhere}\nGROUP BY make\nORDER BY reauctioned_vins DESC;`;
+    }
+    return `SELECT vin, make, model, auction_count, first_sale_date, last_sale_date,\n       days_between_auctions, first_selling_price, last_selling_price, price_delta, odometer_delta\nFROM fact_vehicle_reauction${raWhere}\nORDER BY auction_count DESC, ABS(price_delta) DESC\nLIMIT 60;`;
+  }
+
   function render() {
     const [title, description] = labels[state.tab];
     document.getElementById("olapControls").innerHTML = controlsMarkup();
     if (state.tab !== "dice") document.getElementById("olapExplanation").innerHTML = `<strong>${title}:</strong> ${description}`;
+    const sqlEl = document.getElementById("olapSqlCode");
+    if (sqlEl) sqlEl.textContent = buildSqlPreview();
     if (window.lucide) lucide.createIcons();
     if (state.tab === "rollup") renderRollup();
     if (state.tab === "drilldown") renderDrill();
@@ -479,6 +546,14 @@
   }
   function init() {
     document.querySelectorAll(".olap-tab").forEach((button) => button.addEventListener("click", () => setTab(button.dataset.olap)));
+    document.getElementById("copyOlapSql")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const code = document.getElementById("olapSqlCode")?.textContent || "";
+      if (navigator.clipboard && code) {
+        navigator.clipboard.writeText(code).then(() => window.VehicleApp?.toast("Đã sao chép câu lệnh truy vấn!"));
+      }
+    });
     setTab("rollup");
   }
   window.VehicleOlapExplorer = Object.freeze({ init, setTab, render });

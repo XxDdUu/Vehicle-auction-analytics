@@ -88,10 +88,14 @@
           </div>
           <article class="panel buyer-advisor-panel" id="buyerAdvisorPanel">
             <div class="panel-heading">
-              <div><h2>Gợi ý xe &amp; người bán theo nhu cầu</h2><p>Nhập ngân sách, hãng xe, dòng xe, màu sắc hoặc hộp số để hệ thống gợi ý lựa chọn phù hợp nhất.</p></div>
+              <div><h2 id="advisorTitle">Gợi ý xe &amp; người bán theo nhu cầu</h2><p id="advisorSubtitle">Nhập ngân sách, hãng xe, dòng xe, màu sắc hoặc hộp số để hệ thống gợi ý lựa chọn phù hợp nhất.</p></div>
+              <div class="grain-switch" id="advisorRoleSwitch" role="group" aria-label="Chọn vai trò tư vấn">
+                <button type="button" class="grain-btn active" data-role="buyer">Tôi là Người mua</button>
+                <button type="button" class="grain-btn" data-role="seller">Tôi là Người bán</button>
+              </div>
             </div>
             <form class="buyer-advisor-form" id="buyerAdvisorForm" novalidate>
-              <label class="olap-control"><span>Ngân sách tối đa (USD)</span><input id="recBudget" type="number" min="100" step="500" placeholder="VD: 15000"></label>
+              <label class="olap-control"><span id="recBudgetLabel">Ngân sách tối đa (USD)</span><input id="recBudget" type="number" min="100" step="500" placeholder="VD: 15000"></label>
               <label class="olap-control"><span>Hãng xe</span><select id="recMake"><option value="">Tất cả hãng</option></select></label>
               <label class="olap-control"><span>Dòng xe</span><select id="recModel"><option value="">Tất cả dòng</option></select></label>
               <label class="olap-control"><span>Màu sắc</span><select id="recColor"><option value="">Tất cả màu</option></select></label>
@@ -209,6 +213,13 @@
           <article class="panel olap-workspace">
             <div class="olap-toolbar" id="olapControls"></div>
             <div class="olap-explanation" id="olapExplanation"></div>
+            <details class="olap-sql-box" id="olapSqlBox" open>
+              <summary class="olap-sql-head">
+                <span><i data-lucide="code-2"></i> Truy vấn Spark SQL / PySpark tương ứng</span>
+                <button type="button" class="button secondary olap-copy-btn" id="copyOlapSql"><i data-lucide="copy"></i> Sao chép</button>
+              </summary>
+              <pre class="olap-sql-code"><code id="olapSqlCode"></code></pre>
+            </details>
             <div class="olap-result-summary" id="olapSummary"></div>
             <div class="chart-wrap olap-chart-wrap"><canvas id="olapChart"></canvas><div class="empty-state hidden" id="olapEmpty"><i data-lucide="chart-no-axes-column-increasing"></i><strong>Không có dữ liệu phù hợp</strong><span>Thay đổi bộ lọc để xem kết quả.</span></div></div>
             <div class="table-scroll olap-table-wrap"><table><thead id="olapHead"></thead><tbody id="olapBody"></tbody></table></div>
@@ -289,12 +300,12 @@
   <script src="js/data-source.js?v=20261224"></script>
   <script src="js/data-provider.js?v=20261224"></script>
   <script src="js/olap.js?v=20261224"></script>
-  <script src="js/dashboard.js?v=20261224"></script>
+  <script src="js/dashboard.js?v=20261224b"></script>
   <script src="js/trend-summary.js?v=20261224"></script>
   <script src="js/star-schema.js?v=20261224"></script>
   <script src="js/etl-pipeline.js?v=20261224"></script>
   <script src="js/market-insights.js?v=20261224"></script>
-  <script src="js/olap-explorer.js?v=20261224"></script>
+  <script src="js/olap-explorer.js?v=20261224b"></script>
   <script src="js/valuation.js?v=20261224"></script>
   <script src="js/price-lookup.js?v=20261224"></script>
   <script src="js/sellers.js?v=20261224"></script>

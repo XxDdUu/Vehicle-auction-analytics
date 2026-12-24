@@ -914,3 +914,13 @@ html[data-theme="dark"] .advisor-box { background: #1a2436; border-color: var(--
 html[data-theme="dark"] .advisor-box > strong { color: var(--ink); }
 html[data-theme="dark"] .advisor-note { background: #2d2412; border-color: #6b501a; color: #f0c27a; }
 html[data-theme="dark"] .advisor-empty { background: #1a2436; color: #9aa5b7; }
+
+.olap-sql-box { margin: 10px 0 12px; border: 1px solid #e2e7ef; border-radius: 8px; background: #f8fafd; overflow: hidden; }
+.olap-sql-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; cursor: pointer; font-size: 11px; font-weight: 600; color: #3d5ee2; list-style: none; }
+.olap-sql-head span { display: inline-flex; align-items: center; gap: 6px; }
+.olap-sql-head svg { width: 14px; height: 14px; }
+.olap-copy-btn { height: 26px; padding: 0 9px; font-size: 10px; }
+.olap-sql-code { margin: 0; padding: 10px 12px; border-top: 1px solid #e2e7ef; background: #151c2c; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; line-height: 1.5; overflow-x: auto; }
+html[data-theme="dark"] .olap-sql-box { border-color: var(--line); background: #1a2436; }
+html[data-theme="dark"] .olap-sql-head { color: #91a4ff; }
+html[data-theme="dark"] .olap-sql-code { border-top-color: var(--line); background: #0d131f; }
