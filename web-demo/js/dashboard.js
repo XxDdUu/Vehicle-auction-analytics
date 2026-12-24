@@ -91,7 +91,165 @@
     const make = document.getElementById("overviewMake")?.value;
     return O.records.filter((row) => (!period || period === "all" || O.saleYear(row) === Number(period)) && (!make || row.make === make));
   }
+  function quantileSorted(sorted, q) {
+    if (!sorted.length) return 0;
+    const pos = (sorted.length - 1) * q;
+    const low = Math.floor(pos);
+    const high = Math.ceil(pos);
+    return sorted[low] + (sorted[high] - sorted[low]) * (pos - low);
+  }
+
+  let advisorInitialized = false;
+  function escHtml(v) {
+    return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function fillAdvisorModels() {
+    const make = document.getElementById("recMake")?.value || "";
+    const modelSel = document.getElementById("recModel");
+    if (!modelSel) return;
+    const current = modelSel.value;
+    const source = make ? O.records.filter((r) => r.make === make) : O.records;
+    const models = Array.from(new Set(source.map((r) => r.model).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+    modelSel.innerHTML = `<option value="">Tất cả dòng</option>${models.map((m) => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join("")}`;
+    if (models.includes(current)) modelSel.value = current;
+  }
+
+  function initBuyerAdvisor() {
+    if (advisorInitialized) return;
+    const form = document.getElementById("buyerAdvisorForm");
+    const makeSel = document.getElementById("recMake");
+    const colorSel = document.getElementById("recColor");
+    const transSel = document.getElementById("recTransmission");
+    if (!form || !makeSel || !colorSel || !transSel) return;
+    advisorInitialized = true;
+
+    const makes = Array.from(new Set(O.records.map((r) => r.make).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+    makeSel.innerHTML = `<option value="">Tất cả hãng</option>${makes.map((m) => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join("")}`;
+
+    const colors = Array.from(new Set(O.records.map((r) => O.normalizeColor(r.color)))).sort((a, b) => {
+      if (a.startsWith("Chưa xác định")) return 1;
+      if (b.startsWith("Chưa xác định")) return -1;
+      return a.localeCompare(b, "vi");
+    });
+    colorSel.innerHTML = `<option value="">Tất cả màu</option>${colors.map((c) => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join("")}`;
+
+    const trans = Array.from(new Set(O.records.map((r) => O.normalizeTransmission(r.transmission)))).sort((a, b) => a.localeCompare(b));
+    transSel.innerHTML = `<option value="">Tất cả hộp số</option>${trans.map((t) => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join("")}`;
+
+    fillAdvisorModels();
+
+    makeSel.addEventListener("change", () => { fillAdvisorModels(); renderBuyerAdvisor(); });
+    ["recModel", "recColor", "recTransmission"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("change", renderBuyerAdvisor);
+    });
+    form.addEventListener("submit", (e) => { e.preventDefault(); renderBuyerAdvisor(); });
+    document.getElementById("recReset")?.addEventListener("click", () => {
+      document.getElementById("recBudget").value = "";
+      makeSel.value = "";
+      fillAdvisorModels();
+      document.getElementById("recModel").value = "";
+      colorSel.value = "";
+      transSel.value = "";
+      renderBuyerAdvisor();
+    });
+  }
+
+  function renderBuyerAdvisor() {
+    const out = document.getElementById("buyerAdvisorResult");
+    if (!out) return;
+    const budgetRaw = document.getElementById("recBudget")?.value;
+    const budget = budgetRaw ? Number(budgetRaw) : null;
+    const make = document.getElementById("recMake")?.value || "";
+    const model = document.getElementById("recModel")?.value || "";
+    const color = document.getElementById("recColor")?.value || "";
+    const transmission = document.getElementById("recTransmission")?.value || "";
+
+    const base = O.records.filter((r) =>
+      Number(r.sellingprice) >= 100 &&
+      (!make || r.make === make) &&
+      (!model || r.model === model) &&
+      (!color || O.normalizeColor(r.color) === color) &&
+      (!transmission || O.normalizeTransmission(r.transmission) === transmission)
+    );
+
+    if (!base.length) {
+      out.innerHTML = `<div class="advisor-empty">Không có giao dịch nào khớp hoàn toàn với tổ hợp hãng / dòng / màu sắc / hộp số đã chọn. Hãy nới bớt một tiêu chí để xem gợi ý.</div>`;
+      return;
+    }
+
+    let matched = budget ? base.filter((r) => Number(r.sellingprice) <= budget) : base;
+    let fallbackNote = "";
+    if (budget && !matched.length) {
+      matched = base.slice().sort((a, b) => Math.abs(a.sellingprice - budget) - Math.abs(b.sellingprice - budget)).slice(0, 50);
+      fallbackNote = `<div class="advisor-note">Không có xe nào có giá ≤ ${money(budget)} cho cấu hình này; dưới đây là các xe có giá gần ngân sách nhất.</div>`;
+    }
+
+    const prices = matched.map((r) => Number(r.sellingprice)).sort((a, b) => a - b);
+    const p50 = quantileSorted(prices, 0.5);
+    const belowMmr = matched.filter((r) => Number(r.mmr) > 0 && Number(r.sellingprice) <= Number(r.mmr)).length;
+
+    const topModels = Array.from(O.group(matched, (r) => `${r.make} ${r.model}`), ([name, items]) => ({
+      name,
+      count: items.length,
+      avgPrice: O.average(items, "sellingprice"),
+      avgMmr: O.average(items, "mmr")
+    })).sort((a, b) => b.count - a.count).slice(0, 3);
+
+    const V = window.VehicleValuation;
+    const minSellerTx = matched.length >= 200 ? 5 : 1;
+    const topSellers = V ? V.sellerRanking(matched).filter((s) => s.count >= minSellerTx).sort((a, b) => a.medianDiffPct - b.medianDiffPct || b.count - a.count).slice(0, 3) : [];
+
+    // Rank best candidate vehicles: prefer condition >= 30, <= MMR, lower odometer, newer year
+    const bestVehicles = matched.slice().sort((a, b) => {
+      const diffA = a.mmr > 0 ? (a.sellingprice - a.mmr) / a.mmr : 0;
+      const diffB = b.mmr > 0 ? (b.sellingprice - b.mmr) / b.mmr : 0;
+      const scoreA = (Number(a.condition) || 25) - diffA * 25 - (Number(a.odometer) || 0) / 25000;
+      const scoreB = (Number(b.condition) || 25) - diffB * 25 - (Number(b.odometer) || 0) / 25000;
+      return scoreB - scoreA;
+    }).slice(0, 6);
+
+    out.innerHTML = `${fallbackNote}
+      <div class="advisor-summary-grid">
+        <div class="advisor-box">
+          <small>TỔNG QUAN PHÙ HỢP</small>
+          <strong>${O.number.format(matched.length)} giao dịch khớp</strong>
+          <span>Giá trung vị: <b>${money(p50)}</b> · <b>${matched.length ? (belowMmr / matched.length * 100).toFixed(1) : "0.0"}%</b> xe giá ≤ MMR</span>
+        </div>
+        <div class="advisor-box">
+          <small>DÒNG XE ĐỀ XUẤT TRONG TẦM GIÁ</small>
+          <ul class="buyer-q-list">${topModels.map((m) => `<li><strong>${escHtml(m.name)}</strong> (${O.number.format(m.count)} xe · TB ${money(m.avgPrice)})</li>`).join("")}</ul>
+        </div>
+        <div class="advisor-box">
+          <small>NGƯỜI BÁN GIÁ TỐT NHẤT</small>
+          ${topSellers.length ? `<ul class="buyer-q-list">${topSellers.map((s) => `<li><strong>${escHtml(s.seller)}</strong> (${s.medianDiffPct > 0 ? "+" : ""}${s.medianDiffPct.toFixed(1)}% vs MMR · ${O.number.format(s.count)} xe)</li>`).join("")}</ul>` : `<span>Chưa đủ dữ liệu người bán</span>`}
+        </div>
+      </div>
+      <div class="table-scroll advisor-table-wrap">
+        <table>
+          <thead><tr><th>Xe gợi ý</th><th>Màu · Hộp số</th><th>Miles</th><th>Tình trạng</th><th>Giá bán</th><th>So với MMR</th><th>Người bán · Bang</th></tr></thead>
+          <tbody>
+            ${bestVehicles.map((r) => {
+              const diff = r.mmr > 0 ? ((r.sellingprice - r.mmr) / r.mmr) * 100 : 0;
+              const cls = diff < 0 ? "positive" : diff > 0 ? "negative" : "neutral";
+              return `<tr>
+                <td><strong>${r.year} ${escHtml(r.make)} ${escHtml(r.model)}</strong><small>${escHtml(r.trim)}</small></td>
+                <td>${escHtml(O.normalizeColor(r.color))} · ${escHtml(O.normalizeTransmission(r.transmission))}</td>
+                <td>${O.number.format(r.odometer)} mi</td>
+                <td>${r.condition}</td>
+                <td><strong>${money(r.sellingprice)}</strong></td>
+                <td><span class="status ${cls}">${diff >= 0 ? "+" : ""}${diff.toFixed(1)}%</span></td>
+                <td>${escHtml(r.seller)} <small>${escHtml(r.state)}</small></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
   function renderOverview() {
+    initBuyerAdvisor();
+    renderBuyerAdvisor();
     const rows = filteredOverviewRows();
     const count = rows.length;
     const above = rows.filter((row) => row.sellingprice > row.mmr).length;

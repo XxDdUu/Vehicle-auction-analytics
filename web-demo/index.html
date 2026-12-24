@@ -86,6 +86,23 @@
             <article class="metric-card"><div class="metric-top"><span>MMR trung bình</span><span class="metric-icon amber"><i data-lucide="scan-search"></i></span></div><strong id="metricMMR">—</strong><small>Giá thị trường tham khảo</small></article>
             <article class="metric-card"><div class="metric-top"><span>Bán cao hơn MMR</span><span class="metric-icon green"><i data-lucide="trending-up"></i></span></div><strong id="metricAboveMMR">—</strong><small id="metricAboveCount">So sánh sellingprice với MMR</small></article>
           </div>
+          <article class="panel buyer-advisor-panel" id="buyerAdvisorPanel">
+            <div class="panel-heading">
+              <div><h2>Gợi ý xe &amp; người bán theo nhu cầu</h2><p>Nhập ngân sách, hãng xe, dòng xe, màu sắc hoặc hộp số để hệ thống gợi ý lựa chọn phù hợp nhất.</p></div>
+            </div>
+            <form class="buyer-advisor-form" id="buyerAdvisorForm" novalidate>
+              <label class="olap-control"><span>Ngân sách tối đa (USD)</span><input id="recBudget" type="number" min="100" step="500" placeholder="VD: 15000"></label>
+              <label class="olap-control"><span>Hãng xe</span><select id="recMake"><option value="">Tất cả hãng</option></select></label>
+              <label class="olap-control"><span>Dòng xe</span><select id="recModel"><option value="">Tất cả dòng</option></select></label>
+              <label class="olap-control"><span>Màu sắc</span><select id="recColor"><option value="">Tất cả màu</option></select></label>
+              <label class="olap-control"><span>Hộp số</span><select id="recTransmission"><option value="">Tất cả hộp số</option></select></label>
+              <div class="buyer-advisor-actions">
+                <button class="button primary" type="submit"><i data-lucide="sparkles"></i> Gợi ý ngay</button>
+                <button class="button secondary" type="button" id="recReset" title="Đặt lại tiêu chí"><i data-lucide="rotate-ccw"></i></button>
+              </div>
+            </form>
+            <div id="buyerAdvisorResult" class="buyer-advisor-result"></div>
+          </article>
           <div class="chart-grid overview-charts">
             <article class="panel chart-panel wide"><div class="panel-heading"><div><h2>Giá trị giao dịch theo thời gian</h2><p>Tổng sellingprice theo tháng</p></div><span class="chart-unit">USD</span></div><div class="chart-wrap"><canvas id="overviewTrend"></canvas></div></article>
             <article class="panel chart-panel"><div class="panel-heading"><div><h2>Top 10 hãng xe</h2><p>Theo tổng giá trị giao dịch</p></div><i data-lucide="ellipsis"></i></div><div class="chart-wrap medium"><canvas id="overviewMakes"></canvas></div></article>
